@@ -124,7 +124,7 @@ function clear() {
 <template>
 	<div class="simple-quantity" :class="{ clearable: isClearable }">
 		<v-icon-btn
-			icon="mdi:minus" :text="`Decrease ${label}`" size="small" color="white" variant="plain"
+			icon="mdi:minus" :text="`Decrease ${label}`" size="small" variant="plain" color="on-surface"
 			@click.prevent="decrease"
 		/>
 		<input
@@ -132,7 +132,7 @@ function clear() {
 			:max="max" inputmode="numeric" @change="change"
 		>
 		<v-icon-btn
-			icon="mdi:plus" :text="`Increase ${label}`" size="small" color="white" variant="plain"
+			icon="mdi:plus" :text="`Increase ${label}`" size="small" variant="plain" color="on-surface"
 			@click.prevent="increase"
 		/>
 		<v-icon v-if="isClearable" icon="mdi:delete" text="clear" color="primary" size="24" @click="clear" />
