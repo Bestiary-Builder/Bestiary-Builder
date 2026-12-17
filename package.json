@@ -5,7 +5,8 @@
   "workspaces": [
     "frontend",
     "backend",
-    "shared"
+    "shared",
+    "avrae-pyodide"
   ],
   "scripts": {
     "dev": "npm run build-types -w shared && (npm run dev -w frontend & npm run dev -w backend)",

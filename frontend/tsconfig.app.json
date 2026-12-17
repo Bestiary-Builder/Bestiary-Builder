@@ -33,6 +33,7 @@
 		"src/**/*.json",
 		"../shared/**/*",
 		"../shared/test.ts",
+		"../avrae-pyodide/**/*",
 		"unocss.config.js"
 	],
 	"exclude": [

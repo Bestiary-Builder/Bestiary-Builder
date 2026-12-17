@@ -56,7 +56,8 @@ export default defineConfig({
 	optimizeDeps: {
 		esbuildOptions: {
 			target: "esnext"
-		}
+		},
+		exclude: ["pyodide"]
 	},
 	server: {
 		proxy: {

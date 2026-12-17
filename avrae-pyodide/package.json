@@ -1,0 +1,19 @@
+{
+  "name": "avrae-pyodide",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Run Avrae's real Automation.run() in the browser with Pyodide",
+  "scripts": {
+    "build:bundle": "python scripts/build_bundle.py ../avrae",
+    "test:smoke": "tsx scripts/smoke-test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "pyodide": "314.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}
