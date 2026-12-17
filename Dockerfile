@@ -8,10 +8,12 @@ COPY package.json bun.lock ./
 COPY backend/package.json ./backend/package.json
 COPY frontend/package.json ./frontend/package.json
 COPY shared/package.json ./shared/package.json
+COPY avrae-pyodide/package.json ./avrae-pyodide/package.json
 RUN bun install --frozen-lockfile
 COPY backend ./backend
 COPY frontend ./frontend
 COPY shared ./shared
+COPY avrae-pyodide ./avrae-pyodide
 # Explicitly install the platform-specific schema engine, even if Bun blocks
 # dependency lifecycle scripts. Deployment never downloads migration tooling.
 RUN bun node_modules/@prisma/engines/scripts/postinstall.js
