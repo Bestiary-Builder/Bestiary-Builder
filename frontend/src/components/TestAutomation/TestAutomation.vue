@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AttackAction } from "~/avrae-pyodide/src/combatTypes";
 import type { AttackModel } from "~/shared";
+import { useElementVisibility } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import AddCombatant from "./AddCombatant.vue";
 import CombatantCard from "./CombatantCard.vue";
@@ -57,6 +58,20 @@ watch(() => view.value?.current?.id, () => selectedId.value = null);
 // the newest result is at the bottom, as in Discord
 const results = useTemplateRef("results");
 watch(log, () => results.value?.scrollTo({ top: results.value.scrollHeight }), { flush: "post" });
+
+// a new result that is added off screen is announced with a button that scrolls to it
+const resultsEnd = useTemplateRef("resultsEnd");
+const isEndVisible = useElementVisibility(resultsEnd);
+const hasUnseenResult = ref(false);
+watch(log, () => {
+	const bottom = resultsEnd.value?.getBoundingClientRect().bottom;
+	hasUnseenResult.value = bottom !== undefined && (bottom < 0 || bottom > window.innerHeight);
+}, { flush: "post" });
+watch(isEndVisible, (isVisible) => {
+	if (isVisible)
+		hasUnseenResult.value = false;
+});
+const scrollToNewest = () => resultsEnd.value?.scrollIntoView({ block: "end", behavior: "smooth" });
 
 /** Uses an attack on the selected targets, with the arguments that were filled in. */
 const attackTargets = async (options: Pick<AttackAction, "attack" | "caster" | "effect_id">) =>
@@ -143,16 +158,54 @@ const runAutomation = async () => {
 						<div ref="results" class="results" role="log" tabindex="0" aria-label="Results, newest last">
 							<DiscordEmbed v-for="entry in log" :key="entry.id" :embed="entry.embed" />
 						</div>
+						<div ref="resultsEnd" class="results-end" />
 					</section>
 				</div>
 			</v-sheet>
 		</v-badge>
+
+		<!-- the key replays the animation for every new result -->
+		<v-btn
+			v-if="hasUnseenResult" :key="log.at(-1)?.id" class="new-result" variant="elevated" color="primary" rounded="pill"
+			size="large" prepend-icon="mdi:arrow-down" text="New result" @click="scrollToNewest()"
+		/>
 	</v-defaults-provider>
 </template>
 
 <style scoped lang="less">
 .panel {
 	line-height: 1.5; // the badge around it sets 1
+}
+
+.new-result {
+	position: fixed;
+	z-index: 1000;
+	bottom: 1.5rem;
+	left: 50%;
+	translate: -50%;
+	animation: pop-in 0.5s ease-out;
+}
+
+@keyframes pop-in {
+	0% {
+		opacity: 0;
+		transform: translateY(4rem);
+	}
+
+	60% {
+		opacity: 1;
+		transform: translateY(-0.75rem);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.new-result {
+		animation: none;
+	}
+}
+
+.results-end {
+	scroll-margin-bottom: 1rem;
 }
 
 .results {
