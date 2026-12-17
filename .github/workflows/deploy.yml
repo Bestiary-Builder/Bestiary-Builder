@@ -88,6 +88,7 @@ jobs:
                   bun run --cwd shared lint
                   bun run --cwd backend lint
                   bun run --cwd frontend lint
+                  bun run --cwd avrae-pyodide lint
             - name: Resolve lowercase image repository
               id: repository
               env:

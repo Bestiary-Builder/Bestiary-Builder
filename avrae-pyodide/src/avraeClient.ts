@@ -1,13 +1,13 @@
-import type { RunOutput, RunPayload } from "./avraeRunner";
 import type { WorkerRequest, WorkerResponse } from "./avrae.worker";
+import type { RunOutput, RunPayload } from "./avraeRunner";
 import type { CombatOutput, CombatPayload } from "./combatTypes";
 import bundleUrl from "../assets/avrae-bundle.zip?url";
 
 export interface AvraeClientOptions {
-  /** URL of avrae-bundle.zip (e.g. "/avrae-bundle.zip" if it lives in your public/ folder). */
-  bundleUrl: string;
-  /** Optional Pyodide asset location; defaults to the CDN matching the installed pyodide package. */
-  indexURL?: string;
+	/** URL of avrae-bundle.zip (e.g. "/avrae-bundle.zip" if it lives in your public/ folder). */
+	bundleUrl: string;
+	/** Optional Pyodide asset location; defaults to the CDN matching the installed pyodide package. */
+	indexURL?: string;
 }
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
@@ -17,45 +17,47 @@ type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K>
  * Works with Vite / webpack 5 (`new Worker(new URL(...), { type: "module" })`).
  */
 export const createAvraeClient = async (options: AvraeClientOptions = { bundleUrl }) => {
-  const worker = new Worker(new URL("./avrae.worker.ts", import.meta.url), { type: "module" });
-  const pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
-  let nextId = 0;
+	const worker = new Worker(new URL("./avrae.worker.ts", import.meta.url), { type: "module" });
+	const pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
+	let nextId = 0;
 
-  worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-    const { id, result, error } = event.data;
-    const entry = pending.get(id);
-    if (!entry) return;
-    pending.delete(id);
-    if (error) entry.reject(new Error(error));
-    else entry.resolve(result);
-  };
+	worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+		const { id, result, error } = event.data;
+		const entry = pending.get(id);
+		if (!entry)
+			return;
+		pending.delete(id);
+		if (error)
+			entry.reject(new Error(error));
+		else entry.resolve(result);
+	};
 
-  const call = <T>(request: DistributiveOmit<WorkerRequest, "id">) =>
-    new Promise<T>((resolve, reject) => {
-      const id = nextId++;
-      pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
-      worker.postMessage({ ...request, id });
-    });
+	const call = <T>(request: DistributiveOmit<WorkerRequest, "id">) =>
+		new Promise<T>((resolve, reject) => {
+			const id = nextId++;
+			pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+			worker.postMessage({ ...request, id });
+		});
 
-  /** Resolves once Pyodide + the Avrae bundle are loaded. Await it to show a loading state. */
-  const ready = call<{ avraeCommit: string }>({
-    type: "init",
-    bundleUrl: new URL(options.bundleUrl, self.location.href).href,
-    indexURL: options.indexURL,
-  });
+	/** Resolves once Pyodide + the Avrae bundle are loaded. Await it to show a loading state. */
+	const ready = call<{ avraeCommit: string }>({
+		type: "init",
+		bundleUrl: new URL(options.bundleUrl, globalThis.location.href).href,
+		indexURL: options.indexURL,
+	});
 
-  const run = async (payload: RunPayload) => {
-    await ready;
-    return call<RunOutput>({ type: "run", payload });
-  };
+	const run = async (payload: RunPayload) => {
+		await ready;
+		return call<RunOutput>({ type: "run", payload });
+	};
 
-  /** Applies one action to a saved combat and resolves to the updated one. See combatTypes.ts for the actions. */
-  const runCombat = async (payload: CombatPayload) => {
-    await ready;
-    return call<CombatOutput>({ type: "combat", payload });
-  };
+	/** Applies one action to a saved combat and resolves to the updated one. See combatTypes.ts for the actions. */
+	const runCombat = async (payload: CombatPayload) => {
+		await ready;
+		return call<CombatOutput>({ type: "combat", payload });
+	};
 
-  const terminate = () => worker.terminate();
+	const terminate = () => worker.terminate();
 
-  return { ready, run, runCombat, terminate };
+	return { ready, run, runCombat, terminate };
 };

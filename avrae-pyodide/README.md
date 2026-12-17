@@ -60,24 +60,23 @@ const avrae = createAvraeClient({ bundleUrl: "/avrae-bundle.zip" });
 await avrae.ready; // ~3s first load, then runs are fast
 
 const out = await avrae.run({
-  title: "Longsword",
-  caster: { name: "Thorn", ac: 16, max_hp: 30, stats: { prof_bonus: 2, strength: 16, dexterity: 12,
-            constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 } },
-  targets: [{ name: "Goblin", ac: 12, max_hp: 7, stats: { /* ... */ } }],
-  args: "adv -d 1d4",
-  automation: [
-    { type: "target", target: "each", effects: [
-      { type: "attack", attackBonus: "5",
-        hit: [{ type: "damage", damage: "1d8+{strengthMod}[slashing]" }], miss: [] },
-    ] },
-  ],
+	title: "Longsword",
+	caster: { name: "Thorn", ac: 16, max_hp: 30, stats: { prof_bonus: 2, strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 } },
+	targets: [{ name: "Goblin", ac: 12, max_hp: 7, stats: { /* ... */ } }],
+	args: "adv -d 1d4",
+	automation: [
+		{ type: "target", target: "each", effects: [
+			{ type: "attack", attackBonus: "5", hit: [{ type: "damage", damage: "1d8+{strengthMod}[slashing]" }], miss: [] },
+		] },
+	],
 });
 
 if (out.ok) {
-  console.log(out.embed.fields);      // same fields Discord users would see
-  console.log(out.targets[0].hp);     // post-run state to persist
-} else {
-  console.error(out.error.message);   // user_facing: true for bad automation/args
+	console.log(out.embed.fields); // same fields Discord users would see
+	console.log(out.targets[0].hp); // post-run state to persist
+}
+else {
+	console.error(out.error.message); // user_facing: true for bad automation/args
 }
 ```
 
@@ -93,11 +92,12 @@ decide where the state lives. `combat` is Avrae's own `Combat.to_dict()`: store 
 
 ```ts
 const started = await avrae.runCombat({ action: { type: "start", options: { name: "Ambush" } } });
-if (!started.ok) throw new Error(started.error.message);
+if (!started.ok)
+	throw new Error(started.error.message);
 
 const added = await avrae.runCombat({
-  combat: started.combat,
-  action: { type: "add", combatant: { name: "Goblin", ac: 15, max_hp: 7, attacks: [/* AttackModel */] }, count: 3 },
+	combat: started.combat,
+	action: { type: "add", combatant: { name: "Goblin", ac: 15, max_hp: 7, attacks: [/* AttackModel */] }, count: 3 },
 });
 ```
 

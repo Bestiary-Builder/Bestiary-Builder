@@ -42,6 +42,9 @@ jobs:
             - name: Lint frontend
               working-directory: ./frontend
               run: bun run lint
+            - name: Lint avrae-pyodide
+              working-directory: ./avrae-pyodide
+              run: bun run lint
 
     build-and-test:
         runs-on: ubuntu-latest

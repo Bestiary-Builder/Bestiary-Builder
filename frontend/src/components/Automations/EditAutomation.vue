@@ -12,8 +12,8 @@ import { useToast } from "@/utils/app/toast";
 import { useOnboardingTour } from "@/utils/app/useOnboardingTour.js";
 import { normalizeIntExpressions } from "@/utils/normalizeIntExpressions";
 import { useFetch } from "@/utils/utils";
-import AutomationDocumentationView from "./AutomationDocumentation.vue";
 import TestAutomation from "../TestAutomation/TestAutomation.vue";
+import AutomationDocumentationView from "./AutomationDocumentation.vue";
 
 type AutomationValue = AttackModel | AttackModel[] | null;
 
@@ -244,7 +244,7 @@ const { monacoTheme } = useThemePersistence();
 	</div>
 
 	<div class="mt-4">
-		<TestAutomation :automation="modelValue"/>
+		<TestAutomation :automation="modelValue" />
 	</div>
 
 	<!-- These buttons allow us to interface with our state from the onboarding workflow without having to globally manage the state.
