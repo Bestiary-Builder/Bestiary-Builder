@@ -212,7 +212,7 @@ const runAutomation = async () => {
 	display: flex;
 	flex-direction: column;
 	gap: 0.75rem;
-	max-height: 32rem;
+	max-height: 48rem;
 	overflow-y: auto;
 
 	> * {
