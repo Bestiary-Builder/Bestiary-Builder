@@ -6,6 +6,7 @@
   "scripts": {
     "build:bundle": "python scripts/build_bundle.py ../avrae",
     "test:smoke": "tsx scripts/smoke-test.ts",
+    "test:combat": "tsx scripts/combat-test.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

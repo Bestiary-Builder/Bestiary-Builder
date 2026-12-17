@@ -89,6 +89,19 @@ def jsonable(value):
     return str(value)
 
 
+def error_json(e: Exception) -> str:
+    """AvraeException subclasses (and automation/scripting errors) carry user-facing messages: bad automation, args..."""
+    user_facing = isinstance(e, AvraeException) or type(e).__module__.startswith(
+        ("cogs5e.models.automation", "aliasing", "draconic", "d20")
+    )
+    return json.dumps(
+        {
+            "ok": False,
+            "error": {"type": type(e).__name__, "message": str(e), "user_facing": user_facing},
+        }
+    )
+
+
 # ---------------------------------------------------------------- the entry point
 async def run_automation(payload_json: str) -> str:
     """
@@ -146,13 +159,5 @@ async def run_automation(payload_json: str) -> str:
                 "targets": [jsonable(t.to_dict()) if isinstance(t, StatBlock) else t for t in targets],
             }
         )
-    except Exception as e:  # AvraeException subclasses carry user-facing messages (bad automation, bad args, ...)
-        user_facing = isinstance(e, AvraeException) or type(e).__module__.startswith(
-            ("cogs5e.models.automation", "aliasing", "draconic")
-        )
-        return json.dumps(
-            {
-                "ok": False,
-                "error": {"type": type(e).__name__, "message": str(e), "user_facing": user_facing},
-            }
-        )
+    except Exception as e:
+        return error_json(e)

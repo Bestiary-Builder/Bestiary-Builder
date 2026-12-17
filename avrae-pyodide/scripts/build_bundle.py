@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds public/avrae-bundle.zip: the minimal set of *.py files needed to run avrae's Automation.run() in Pyodide.
+Builds assets/avrae-bundle.zip: the minimal set of *.py files needed to run avrae's automation and combat in Pyodide.
 
   python scripts/build_bundle.py /path/to/avrae-checkout
 
@@ -20,10 +20,11 @@ OUT = os.path.join(HERE, "..", "assets", "avrae-bundle.zip")
 PURE_DEPS = ["d20", "lark", "cachetools", "draconic", "yaml"]  # yaml: pure-python path, no C ext needed
 
 DISCOVER = r"""
-import sys, json
+import os, sys, json
 sys.path.insert(0, sys.argv[1]); sys.path.insert(0, sys.argv[2])
-import avrae_bridge
-root = sys.argv[1]
+import avrae_bridge, avrae_combat
+import cogs5e.initiative.effects.migrators  # InitiativeEffect.from_dict imports this lazily
+root = os.path.join(sys.argv[1], "")  # with the separator, or "avrae" also matches "avrae-pyodide"
 files = sorted({m.__file__ for m in sys.modules.values() if getattr(m, "__file__", None) and m.__file__.startswith(root)})
 pkgs = {}
 for name in sys.argv[3:]:

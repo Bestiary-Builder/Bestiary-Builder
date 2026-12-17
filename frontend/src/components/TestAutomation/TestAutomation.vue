@@ -1,87 +1,169 @@
-<template>
-    <v-card class="pa-4" color="surface-light" rounded title="Test automation"
-        subtitle="Test your automation against real Avrae, directly in your browser.">
-        <v-btn @click="initialize()" :loading="loading"> Initialize Avrae </v-btn>
-        <v-btn @click="runAutomation()" class="ml-10"> Run Automation </v-btn>
-        <v-select v-if="Array.isArray(automation)" v-model="selectedAutomation" />
-    </v-card>
-
-    <DiscordEmbed v-for="embed in output" :embed="embed" class="mt-4" />
-</template>
-
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { createAvraeClient } from '~/avrae-pyodide/src/avraeClient';
-import type { EmbedData } from '~/avrae-pyodide/src/avraeRunner';
-import DiscordEmbed from '../TestAutomation/DiscordEmbed.vue';
-import type { AttackModel, Automation } from '~/shared/index.js';
+import type { AttackAction } from "~/avrae-pyodide/src/combatTypes";
+import type { AttackModel } from "~/shared";
+import { computed, ref, useTemplateRef, watch } from "vue";
+import AddCombatant from "./AddCombatant.vue";
+import CombatantCard from "./CombatantCard.vue";
+import DiscordEmbed from "./DiscordEmbed.vue";
+import InitiativeList from "./InitiativeList.vue";
+import TestingGuide from "./TestingGuide.vue";
+import { useTestCombat } from "./useTestCombat";
 
-type AutomationValue = AttackModel | AttackModel[] | null;
-const selectedAutomation = ref<AttackModel | null>(null);
+const props = defineProps<{ automation: AttackModel | AttackModel[] | null }>();
 
-const props = defineProps<{automation: AutomationValue}>()
+const { view, casterId, log, loading, busy, canUndo, load, act, reset, undo } = useTestCombat();
 
-watch(() => props.automation, () => {
-    if (props.automation !== null && !Array.isArray(props.automation))
-        selectedAutomation.value = props.automation
-}, { immediate: true})
+// what to run
+const attacks = computed(() => (Array.isArray(props.automation) ? props.automation : [props.automation]).filter(a => a !== null));
+const attackIndex = ref(0);
+const attack = computed<AttackModel | undefined>(() => attacks.value[attackIndex.value]);
+watch(() => attacks.value.length, (length) => {
+	if (attackIndex.value >= length)
+		attackIndex.value = 0;
+});
 
-let avrae: null | Awaited<ReturnType<typeof createAvraeClient>> = null;
-const loading = ref(false)
-const initialized = ref(false)
+// who it involves
+const caster = ref<string | null>(null);
+const targets = ref<string[]>([]);
+const args = ref("");
 
-const output = ref<EmbedData[]>([])
+const combatants = computed(() => view.value?.combatants ?? []);
+const combatantItems = computed(() => combatants.value.map(c => ({ title: c.name, value: c.id })));
+const targetItems = computed(() => [
+	...combatantItems.value,
+	...(view.value?.order ?? []).filter(entry => entry.is_group).map(g => ({ title: `${g.name} (group)`, value: g.id }))
+]);
 
-const initialize = async () => {
-    if (!avrae) {
-        try {
-            loading.value = true
-            avrae = await createAvraeClient();
-            await avrae.ready
-            loading.value = false
-            initialized.value = true
-            console.log(initialized.value)
-        } catch {
-            console.log("Avrae was not initialized");
-        }
-    }
-}
+watch([view, casterId], ([current, newCaster], [previous, oldCaster]) => {
+	if (!current)
+		return;
+	// a new combat starts with its caster and a first target selected, so that it is ready to run
+	if (!previous || newCaster !== oldCaster) {
+		caster.value = newCaster;
+		targets.value = combatants.value.filter(c => c.id !== newCaster).slice(0, 1).map(c => c.id);
+	}
+	// forget who is no longer in combat
+	const ids = targetItems.value.map(item => item.value);
+	targets.value = targets.value.filter(id => ids.includes(id));
+	if (caster.value && !ids.includes(caster.value))
+		caster.value = null;
+});
+
+// whose status is shown: the combatant whose turn it is, until another one is selected
+const selectedId = ref<string | null>(null);
+const shown = computed(() => combatants.value.find(c => c.id === selectedId.value) ?? combatants.value.find(c => c.is_current));
+watch(() => view.value?.current?.id, () => selectedId.value = null);
+
+// the newest result is at the bottom, as in Discord
+const results = useTemplateRef("results");
+watch(log, () => results.value?.scrollTo({ top: results.value.scrollHeight }), { flush: "post" });
+
+/** Uses an attack on the selected targets, with the arguments that were filled in. */
+const attackTargets = async (options: Pick<AttackAction, "attack" | "caster" | "effect_id">) =>
+	act({ type: "attack", targets: targets.value, args: args.value, ...options });
 
 const runAutomation = async () => {
-    if (!avrae) {
-        console.log("Avrae was not initialized");
-        return
-    };
+	if (attack.value)
+		await attackTargets({ attack: attack.value, caster: caster.value ?? undefined });
+};
+</script>
 
-    await avrae.ready;
-    if (!selectedAutomation.value) {
-        console.log("No automation given.");
-        return
-    }
+<template>
+	<!-- the read-only automation page disables all inputs below it, but testing should still work there -->
+	<v-defaults-provider root>
+		<v-badge class="w-100" color="primary" content="experimental" location="top right" offset-x="60">
+			<v-sheet class="panel d-flex flex-column ga-4 pa-4 w-100" color="surface-light" rounded>
+				<header>
+					<h2>Test {{ attack?.name || "automation" }}</h2>
+					<p class="text-medium-emphasis">
+						Test your automation in a combat that is run by the real Avrae, directly in your browser.
+					</p>
+				</header>
 
-    console.log(selectedAutomation.value.automation)
-    const out = await avrae.run({
-        title: selectedAutomation.value.name,
-        caster: {
-            name: "Thorn", ac: 16, max_hp: 30, stats: {
-                prof_bonus: 2, strength: 16, dexterity: 12,
-                constitution: 14, intelligence: 10, wisdom: 10, charisma: 10
-            }
-        },
-        targets: [{ name: "Goblin", ac: 12, max_hp: 7, stats: { prof_bonus: 2, strength: 10, dexterity: 10, constitution: 10, wisdom: 10, charisma: 10, intelligence: 10 } }],
-        args: "adv -d 1d4 -t goblin",
-        automation: JSON.parse(JSON.stringify(selectedAutomation.value?.automation)),
-        options: undefined
-    });
+				<TestingGuide />
 
-    if (out.ok) {
-        console.log(out);      // same fields Discord users would see
-        output.value.push(out.embed)
-    } else {
-        console.error(out.error.message);   // user_facing: true for bad automation/args
-    }
+				<v-btn v-if="!view" class="align-self-start" text="Start testing" prepend-icon="mdi:play" color="primary" :loading="loading" @click="load()" />
+
+				<div v-else class="d-flex flex-column ga-6">
+					<section aria-label="Run automation">
+						<v-row>
+							<v-col v-if="attacks.length > 1" cols="12">
+								<v-select
+									v-model="attackIndex" label="Action" hide-details
+									:items="attacks.map((a, value) => ({ title: a.name, value }))"
+								/>
+							</v-col>
+							<v-col cols="12" sm="6">
+								<v-select
+									v-model="caster" label="Used by" :items="combatantItems" hide-details clearable
+									:placeholder="view.current ? `Current turn (${view.current.name})` : 'Nobody\'s turn yet'" persistent-placeholder
+								/>
+							</v-col>
+							<v-col cols="12" sm="6">
+								<v-select v-model="targets" label="Targets" :items="targetItems" multiple chips closable-chips hide-details />
+							</v-col>
+							<v-col cols="12">
+								<v-text-field
+									v-model="args" label="Avrae arguments" placeholder="adv -d 1d4 -dc 15" hide-details
+									@keydown.enter="runAutomation()"
+								/>
+							</v-col>
+						</v-row>
+						<v-btn
+							class="mt-4" size="large" variant="elevated" color="primary" prepend-icon="mdi:play" :disabled="!attack" :loading="busy"
+							:text="attack ? `Run ${attack.name}` : 'No automation to run'" @click="runAutomation()"
+						/>
+					</section>
+
+					<v-divider />
+
+					<section aria-label="Combat">
+						<div class="d-flex flex-wrap align-center ga-2 mb-4">
+							<h3 class="">
+								<b> Combat </b>
+							</h3>
+							<v-btn text="Next turn" color="primary" :disabled="busy || !combatants.length" prepend-icon="mdi:forward" @click="act({ type: 'next_turn' })" />
+							<v-btn text="Previous turn" prepend-icon="mdi:arrow-left-bold" :disabled="busy || !combatants.length" @click="act({ type: 'previous_turn' })" />
+							<v-btn text="Undo" prepend-icon="mdi:restore" :disabled="busy || !canUndo" @click="undo()" />
+							<AddCombatant :busy="busy" :taken-names="combatants.map(c => c.name)" @add="act($event)" />
+							<v-btn text="New combat" prepend-icon="mdi:sword-cross" :disabled="busy" @click="reset()" />
+						</div>
+						<InitiativeList :view="view" :selected-id="shown?.id" @select="selectedId = $event" />
+						<CombatantCard
+							v-if="shown" :key="shown.id" class="mt-4" :combatant="shown" :round="view.round" :busy="busy"
+							@act="act($event)" @attack="attackTargets($event)"
+						/>
+					</section>
+
+					<v-divider />
+					<section v-if="log.length" class="d-flex flex-column ga-3" aria-label="Results">
+						<h3>
+							<b> Results </b>
+						</h3>
+						<div ref="results" class="results" role="log" tabindex="0" aria-label="Results, newest last">
+							<DiscordEmbed v-for="entry in log" :key="entry.id" :embed="entry.embed" />
+						</div>
+					</section>
+				</div>
+			</v-sheet>
+		</v-badge>
+	</v-defaults-provider>
+</template>
+
+<style scoped lang="less">
+.panel {
+	line-height: 1.5; // the badge around it sets 1
 }
 
+.results {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	max-height: 32rem;
+	overflow-y: auto;
 
-
-</script>
+	> * {
+		flex-shrink: 0;
+	}
+}
+</style>

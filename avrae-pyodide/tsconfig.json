@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "assets", "scripts/smoke-test.ts"]
+  "include": ["src", "assets", "scripts"]
 }

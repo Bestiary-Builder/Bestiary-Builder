@@ -1,345 +1,368 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import MarkdownIt from "markdown-it";
+import { computed } from "vue";
 
 interface EmbedField {
-  name: string;
-  value: string;
-  inline?: boolean;
+	name: string;
+	value: string;
+	inline?: boolean;
 }
 
 interface DiscordEmbed {
-  title?: string;
-  url?: string;
-  description?: string;
-  color?: number;
-  author?: {
-    name?: string;
-    url?: string;
-    icon_url?: string;
-  };
-  thumbnail?: {
-    url: string;
-  };
-  image?: {
-    url: string;
-  };
-  fields?: EmbedField[];
-  footer?: {
-    text?: string;
-    icon_url?: string;
-  };
-  timestamp?: string;
+	title?: string;
+	url?: string;
+	description?: string;
+	color?: number;
+	author?: {
+		name?: string;
+		url?: string;
+		icon_url?: string;
+	};
+	thumbnail?: {
+		url: string;
+	};
+	image?: {
+		url: string;
+	};
+	fields?: EmbedField[];
+	footer?: {
+		text?: string;
+		icon_url?: string;
+	};
+	timestamp?: string;
 }
 
 const props = defineProps<{
-  embed: DiscordEmbed;
+	embed: DiscordEmbed;
 }>();
 
 const md = new MarkdownIt({
-  html: false,
-  breaks: true,
-  linkify: true,
-  typographer: false,
-});
+	html: false,
+	breaks: true,
+	linkify: true,
+	typographer: false
+}).disable(["code", "hr", "image", "lheading", "reference", "table"]); // Markdown that Discord does not have
+
+// Discord only links whole URLs, not every example.com
+md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+
+// Without the line ending that markdown-it adds, which would be shown as a second line break
+md.renderer.rules.softbreak = () => "<br>";
+md.renderer.rules.hardbreak = () => "<br>";
+
+// __text__ is underlined in Discord, and bold in other Markdown
+md.renderer.rules.strong_open = (tokens, idx) => tokens[idx].markup === "__" ? "<u>" : "<strong>";
+md.renderer.rules.strong_close = (tokens, idx) => tokens[idx].markup === "__" ? "</u>" : "</strong>";
 
 // Secure external links
-md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
-  tokens[idx].attrSet("target", "_blank");
-  tokens[idx].attrSet("rel", "noopener noreferrer");
-  return self.renderToken(tokens, idx, options);
+md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
+	tokens[idx].attrSet("target", "_blank");
+	tokens[idx].attrSet("rel", "noopener noreferrer");
+	return self.renderToken(tokens, idx, options);
 };
 
 // Render Markdown
 const renderMarkdown = (content?: string, inline = false) => {
-  if (!content) return "";
+	if (!content)
+		return "";
 
-  return inline
-    ? md.renderInline(content)
-    : md.render(content);
+	// Avrae uses a bold space as an empty heading
+	const text = content.replaceAll("** **", "\u200B");
+	return inline ? md.renderInline(text) : md.render(text);
 };
 
-const embedColor = computed(() => {
-  if (props.embed.color === undefined) return "rgb(var(--v-theme-primary))";
+/** Discord puts up to three inline fields next to each other, or two beside a thumbnail, and divides the row evenly. */
+const fieldSpans = computed(() => {
+	const fields = props.embed.fields ?? [];
+	const perRow = props.embed.thumbnail?.url ? 2 : 3;
+	const spans: number[] = [];
+	while (spans.length < fields.length) {
+		const row = fields.slice(spans.length, spans.length + perRow);
+		const firstBlock = row.findIndex(field => !field.inline);
+		const inlineCount = firstBlock === -1 ? row.length : firstBlock;
+		if (!inlineCount)
+			spans.push(12);
+		for (let i = 0; i < inlineCount; i++)
+			spans.push(12 / inlineCount);
+	}
+	return spans;
+});
 
-  return `#${props.embed.color.toString(16).padStart(6, "0")}`;
+const embedColor = computed(() => {
+	if (props.embed.color === undefined)
+		return "rgb(var(--v-theme-primary))";
+
+	return `#${props.embed.color.toString(16).padStart(6, "0")}`;
 });
 
 const timestamp = computed(() => {
-  if (!props.embed.timestamp) return "";
+	if (!props.embed.timestamp)
+		return "";
 
-  return new Date(props.embed.timestamp).toLocaleString();
+	return new Date(props.embed.timestamp).toLocaleString();
 });
 </script>
 
 <template>
-  <div class="discord-embed" :style="{ borderLeftColor: embedColor }">
+	<div class="discord-embed" :class="{ 'has-thumbnail': embed.thumbnail?.url }" :style="{ borderLeftColor: embedColor }">
+		<!-- Author -->
+		<div v-if="embed.author" class="embed-author">
+			<img v-if="embed.author.icon_url" :src="embed.author.icon_url" alt="" class="author-icon">
+			<a v-if="embed.author.url" :href="embed.author.url" target="_blank" rel="noopener noreferrer">
+				{{ embed.author.name }}
+			</a>
+			<span v-else>{{ embed.author.name }}</span>
+		</div>
 
-    <!-- Author -->
-    <div v-if="embed.author" class="embed-author">
-      <img
-        v-if="embed.author.icon_url"
-        :src="embed.author.icon_url"
-        class="author-icon"
-      />
+		<!-- Title -->
+		<a
+			v-if="embed.title && embed.url" :href="embed.url" target="_blank" rel="noopener noreferrer" class="embed-title"
+			v-html="renderMarkdown(embed.title, true)"
+		/>
+		<div v-else-if="embed.title" class="embed-title" v-html="renderMarkdown(embed.title, true)" />
 
-      <a
-        v-if="embed.author.url"
-        :href="embed.author.url"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {{ embed.author.name }}
-      </a>
+		<!-- Description -->
+		<div v-if="embed.description" class="embed-description" v-html="renderMarkdown(embed.description)" />
 
-      <span v-else>{{ embed.author.name }}</span>
-    </div>
+		<!-- Fields -->
+		<div v-if="embed.fields?.length" class="embed-fields">
+			<div
+				v-for="(field, index) in embed.fields" :key="index" class="embed-field"
+				:style="{ gridColumn: `span ${fieldSpans[index]}` }"
+			>
+				<div class="field-name" v-html="renderMarkdown(field.name, true)" />
+				<div class="field-value" v-html="renderMarkdown(field.value)" />
+			</div>
+		</div>
 
-    <!-- Title -->
-    <a
-      v-if="embed.title && embed.url"
-      :href="embed.url"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="embed-title"
-      v-html="renderMarkdown(embed.title, true)"
-    />
+		<!-- Main image -->
+		<img v-if="embed.image?.url" :src="embed.image.url" alt="" class="embed-image">
 
-    <div
-      v-else-if="embed.title"
-      class="embed-title"
-      v-html="renderMarkdown(embed.title, true)"
-    />
+		<!-- Thumbnail -->
+		<img v-if="embed.thumbnail?.url" :src="embed.thumbnail.url" alt="" class="embed-thumbnail">
 
-    <!-- Description -->
-    <div
-      v-if="embed.description"
-      class="embed-description"
-      v-html="renderMarkdown(embed.description)"
-    />
-
-    <!-- Thumbnail -->
-    <img
-      v-if="embed.thumbnail?.url"
-      :src="embed.thumbnail.url"
-      class="embed-thumbnail"
-    />
-
-    <!-- Fields -->
-    <div v-if="embed.fields?.length" class="embed-fields">
-      <div
-        v-for="(field, index) in embed.fields"
-        :key="index"
-        class="embed-field"
-        :class="{ inline: field.inline }"
-      >
-        <div
-          class="field-name"
-          v-html="renderMarkdown(field.name, true)"
-        />
-
-        <div
-          class="field-value"
-          v-html="renderMarkdown(field.value)"
-        />
-      </div>
-    </div>
-
-    <!-- Main image -->
-    <img
-      v-if="embed.image?.url"
-      :src="embed.image.url"
-      class="embed-image"
-    />
-
-    <!-- Footer -->
-    <div v-if="embed.footer || embed.timestamp" class="embed-footer">
-      <img
-        v-if="embed.footer?.icon_url"
-        :src="embed.footer.icon_url"
-        class="footer-icon"
-      />
-
-      <span>{{ embed.footer?.text }}</span>
-      <span v-if="timestamp"> · {{ timestamp }}</span>
-    </div>
-
-  </div>
+		<!-- Footer -->
+		<div v-if="embed.footer || embed.timestamp" class="embed-footer">
+			<img v-if="embed.footer?.icon_url" :src="embed.footer.icon_url" alt="" class="footer-icon">
+			<span class="footer-text">{{ embed.footer?.text }}<template v-if="embed.footer?.text && timestamp"> • </template>{{ timestamp }}</span>
+		</div>
+	</div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
+@import url("./discord.less");
+
+// The sizes are Discord's own: 14px text on 18px lines, and 8px between the parts
 .discord-embed {
-  position: relative;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 520px;
-  padding: 16px;
-  border-left: 4px solid;
-  border-radius: 4px;
-  background: #2b2d31;
-  color: #dbdee1;
-  font-family: Arial, sans-serif;
-  font-size: 14px;
-  overflow: hidden;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	box-sizing: border-box;
+	width: fit-content;
+	max-width: 520px;
+	padding: 0.5rem 1rem 1rem 0.75rem;
+	border-left: 4px solid;
+	border-radius: 4px;
+	background: @discord-background;
+	color: @discord-text;
+	font-family: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+	font-size: 0.875rem;
+	font-weight: 400;
+	line-height: 1.125rem;
+	letter-spacing: normal;
+	overflow-wrap: anywhere;
+
+	> * {
+		grid-column: 1;
+		min-width: 0;
+		margin-top: 0.5rem;
+	}
+
+	&.has-thumbnail {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
 }
 
 .embed-author {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-weight: 600;
-}
+	display: flex;
+	align-items: center;
+	color: @discord-title;
+	font-weight: 600;
 
-.embed-author a,
-.embed-title {
-  color: rgb(var(--v-theme-primary));
-  text-decoration: none;
+	a {
+		color: inherit;
+		text-decoration: none;
+
+		&:hover {
+			text-decoration: underline;
+		}
+	}
 }
 
 .author-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
+	width: 24px;
+	height: 24px;
+	margin-right: 0.5rem;
+	border-radius: 50%;
+	object-fit: cover;
 }
 
 .embed-title {
-  display: block;
-  margin-bottom: 8px;
-  font-weight: 700;
-  font-size: 16px;
+	color: @discord-title;
+	font-size: 1rem;
+	font-weight: 600;
+	line-height: 1.375rem;
 }
 
-.embed-description {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-  margin-bottom: 12px;
-}
+a.embed-title {
+	color: @discord-link;
+	text-decoration: none;
 
-.embed-thumbnail {
-  float: right;
-  width: 80px;
-  height: 80px;
-  margin: 0 0 8px 12px;
-  border-radius: 4px;
-  object-fit: cover;
+	&:hover {
+		text-decoration: underline;
+	}
 }
 
 .embed-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 8px;
-  margin-top: 12px;
-}
-
-.embed-field {
-  min-width: 0;
-  grid-column: span 2;
-}
-
-.embed-field.inline {
-  grid-column: span 1;
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 0.5rem;
 }
 
 .field-name {
-  font-weight: 700;
-  margin-bottom: 4px;
-  font-size: 1rem;
-}
-
-.field-value {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
+	margin-bottom: 2px;
+	color: @discord-title;
+	font-weight: 600;
 }
 
 .embed-image {
-  display: block;
-  max-width: 100%;
-  max-height: 400px;
-  margin-top: 12px;
-  border-radius: 4px;
-  object-fit: contain;
+	display: block;
+	max-width: 100%;
+	max-height: 300px;
+	margin-top: 1rem;
+	border-radius: 4px;
+	object-fit: contain;
+}
+
+.embed-thumbnail {
+	grid-row: 1 / span 5;
+	grid-column: 2;
+	max-width: 80px;
+	max-height: 80px;
+	margin-left: 1rem;
+	border-radius: 4px;
+	object-fit: contain;
+	object-position: top center;
 }
 
 .embed-footer {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  color: #949ba4;
-  font-size: 12px;
-  flex-wrap: wrap;
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1rem;
+}
+
+.footer-text {
+	white-space: pre-line;
 }
 
 .footer-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  object-fit: cover;
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	margin-right: 0.5rem;
+	border-radius: 50%;
+	object-fit: cover;
 }
 
 /* Markdown styling */
-.discord-embed :deep(p) {
-  margin: 0 0 8px;
-}
+.embed-title,
+.embed-description,
+.field-name,
+.field-value {
+	:deep(p) {
+		margin: 0;
+		white-space: pre-wrap;
+	}
 
-.discord-embed :deep(p:last-child) {
-  margin-bottom: 0;
-}
+	// an empty line between two paragraphs, as it was typed
+	:deep(p + p) {
+		margin-top: 1.125rem;
+	}
 
-.discord-embed :deep(a) {
-  color: #00a8fc;
-  text-decoration: none;
-}
+	:deep(a) {
+		color: @discord-link;
+		text-decoration: none;
 
-.discord-embed :deep(a:hover) {
-  text-decoration: underline;
-}
+		&:hover {
+			text-decoration: underline;
+		}
+	}
 
-.discord-embed :deep(code) {
-  padding: 2px 4px;
-  border-radius: 3px;
-  background: #1e1f22;
-  font-family: monospace;
-}
+	:deep(strong) {
+		font-weight: 700;
+	}
 
-.discord-embed :deep(pre) {
-  padding: 10px;
-  border-radius: 4px;
-  background: #1e1f22;
-  overflow-x: auto;
-}
+	:deep(h1),
+	:deep(h2),
+	:deep(h3) {
+		margin: 0.5rem 0 0.25rem;
+		color: @discord-title;
+		font-size: 1rem;
+		font-weight: 700;
+		line-height: 1.375;
+	}
 
-.discord-embed :deep(pre code) {
-  padding: 0;
-  background: transparent;
-}
+	:deep(h1) {
+		font-size: 1.5rem;
+	}
 
-.discord-embed :deep(blockquote) {
-  margin: 8px 0;
-  padding-left: 12px;
-  border-left: 4px solid #4e5058;
-  color: #b5bac1;
-}
+	:deep(h2) {
+		font-size: 1.25rem;
+	}
 
-.discord-embed :deep(ul),
-.discord-embed :deep(ol) {
-  margin: 8px 0;
-  padding-left: 24px;
-}
+	:deep(ul),
+	:deep(ol) {
+		margin: 0.25rem 0 0 1rem;
+		padding: 0;
+	}
 
-.discord-embed :deep(strong) {
-  font-weight: 700;
-}
+	:deep(li) {
+		margin-bottom: 0.25rem;
+	}
 
-.discord-embed :deep(em) {
-  font-style: italic;
-}
+	:deep(code) {
+		margin: -0.2em 0;
+		padding: 0.2em;
+		border-radius: 4px;
+		background: @discord-code;
+		color: inherit;
+		font-family: @discord-monospace;
+		font-size: 85%;
+		font-weight: inherit;
+		white-space: pre-wrap;
+	}
 
-.discord-embed :deep(del) {
-  text-decoration: line-through;
+	:deep(pre) {
+		margin: 0.375rem 0 0;
+		padding: 0.5em;
+		border-radius: 4px;
+		background: @discord-code;
+
+		code {
+			margin: 0;
+			padding: 0;
+			font-size: 0.875rem;
+		}
+	}
+
+	:deep(blockquote) {
+		margin: 0;
+		padding: 0 0.5rem 0 0.75rem;
+		border-left: 4px solid;
+		border-left-color: @discord-border;
+		border-radius: 4px;
+	}
 }
 </style>

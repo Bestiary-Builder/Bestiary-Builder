@@ -1,4 +1,5 @@
 import { loadPyodide, type PyodideInterface } from "pyodide";
+import type { CombatOutput, CombatPayload } from "./combatTypes";
 
 // ---- types ---------------------------------------------------------------------------------------------------
 
@@ -59,6 +60,11 @@ export interface EmbedData {
   footer?: { text?: string; icon_url?: string };
 }
 
+export interface RunFailure {
+  ok: false;
+  error: { type: string; message: string; user_facing: boolean };
+}
+
 export type RunOutput =
   | {
       ok: true;
@@ -70,12 +76,13 @@ export type RunOutput =
       caster: StatBlockData;
       targets: Array<StatBlockData | string>;
     }
-  | { ok: false; error: { type: string; message: string; user_facing: boolean } };
+  | RunFailure;
 
 export interface AvraeRuntime {
   pyodide: PyodideInterface;
   avraeCommit: string;
   run: (payload: RunPayload) => Promise<RunOutput>;
+  runCombat: (payload: CombatPayload) => Promise<CombatOutput>;
 }
 
 export interface LoadOptions {
@@ -108,6 +115,7 @@ export const loadAvrae = async (options: LoadOptions): Promise<AvraeRuntime> => 
 
   // First import wires up the stubs and imports the real avrae modules (the slow part: ~1s).
   const bridge = pyodide.pyimport("avrae_bridge");
+  const combatBridge = pyodide.pyimport("avrae_combat");
   const avraeCommit = (pyodide.FS.readFile(`${SITE_DIR}/AVRAE_COMMIT`, { encoding: "utf8" }) as string).trim();
 
   const run = async (payload: RunPayload): Promise<RunOutput> => {
@@ -116,5 +124,10 @@ export const loadAvrae = async (options: LoadOptions): Promise<AvraeRuntime> => 
     return JSON.parse(json) as RunOutput;
   };
 
-  return { pyodide, avraeCommit, run };
+  const runCombat = async (payload: CombatPayload): Promise<CombatOutput> => {
+    const json = (await combatBridge.run_combat_action(JSON.stringify(payload))) as string;
+    return JSON.parse(json) as CombatOutput;
+  };
+
+  return { pyodide, avraeCommit, run, runCombat };
 };

@@ -1,4 +1,13 @@
 [//]: # (Remember to update the constant in /src/utils/constants.ts whenever a new release is added)
+## v3.1.0
+_December 17, 2026_
+
+- Added the ability to test your automation directly within BB (experimental). This runs the actual Avrae code in your browser, so you no longer need to go to Discord to try out an action.
+  - Includes a full combat with initiative, turns, effects, and buttons.
+  - Uses your creature or Avrae Character when testing from their page.
+  - You can add other monsters to the combat, and change their creature type, resistances, immunities, and vulnerabilities.
+  - Errors in your automation are displayed in red, with a hint on how to fix common mistakes.
+
 ## v3.0.5
 _November 5, 2026_
 

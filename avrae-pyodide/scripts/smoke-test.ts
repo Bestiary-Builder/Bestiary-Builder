@@ -28,7 +28,7 @@ const main = async () => {
   const t0 = Date.now();
   const avrae = await loadAvrae({
     bundleUrl: "",
-    bundleBytes: readFileSync(new URL("../public/avrae-bundle.zip", import.meta.url)),
+    bundleBytes: readFileSync(new URL("../assets/avrae-bundle.zip", import.meta.url)),
   });
   console.log(`loaded in ${Date.now() - t0}ms (avrae ${avrae.avraeCommit.slice(0, 10)})`);
 

@@ -19,7 +19,9 @@ STUBBED_ROOTS = {
 }
 
 # Stubbed even when a real copy is installed, so desktop tests exercise the same import graph as the browser.
-# (automation_common/pydantic only validate homebrew uploads; automation execution never touches them.)
+# automation_common only validates homebrew uploads, which never happens here.
+# pydantic is also used at runtime, so avrae_shim_real has the two parts that are needed: BaseModel for CombatOptions and
+# the settings classes, and parse_obj_as for the bestiary importer (it passes the attacks through without validating).
 FORCE_STUB = {"automation_common", "pydantic"}
 
 
@@ -168,12 +170,13 @@ def install_first_party_stubs():
 
 def _real_overrides():
     from avrae_shim_real import (
-        BadArgument, Embed, ExpectedClosingQuoteError, StringView, escape_markdown,
+        BadArgument, BaseModel, ButtonStyle, Embed, ExpectedClosingQuoteError, StringView, escape_markdown, parse_obj_as,
     )
 
     return {
-        "disnake": {"Embed": Embed},
+        "disnake": {"ButtonStyle": ButtonStyle, "Embed": Embed},
         "disnake.utils": {"escape_markdown": escape_markdown},
         "disnake.ext.commands": {"BadArgument": BadArgument, "ExpectedClosingQuoteError": ExpectedClosingQuoteError},
         "disnake.ext.commands.view": {"StringView": StringView},
+        "pydantic": {"BaseModel": BaseModel, "parse_obj_as": parse_obj_as},
     }

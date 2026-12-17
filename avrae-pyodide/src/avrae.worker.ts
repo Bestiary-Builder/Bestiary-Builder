@@ -1,8 +1,10 @@
 import { loadAvrae, type AvraeRuntime, type RunPayload } from "./avraeRunner";
+import type { CombatPayload } from "./combatTypes";
 
 export type WorkerRequest =
   | { id: number; type: "init"; bundleUrl: string; indexURL?: string }
-  | { id: number; type: "run"; payload: RunPayload };
+  | { id: number; type: "run"; payload: RunPayload }
+  | { id: number; type: "combat"; payload: CombatPayload };
 
 export interface WorkerResponse {
   id: number;
@@ -23,7 +25,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       return;
     }
     if (!runtime) throw new Error("Avrae runtime has not been initialised yet.");
-    reply({ id: message.id, result: await runtime.run(message.payload) });
+    const result =
+      message.type === "combat" ? await runtime.runCombat(message.payload) : await runtime.run(message.payload);
+    reply({ id: message.id, result });
   } catch (error) {
     reply({ id: message.id, error: error instanceof Error ? error.message : String(error) });
   }

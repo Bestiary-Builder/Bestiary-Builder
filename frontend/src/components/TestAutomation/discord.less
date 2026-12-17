@@ -1,0 +1,22 @@
+// Discord's dark colors, which the embeds use in both themes too
+@discord-background: #2b2d31;
+@discord-hover: #383a40;
+@discord-selected: #404249;
+@discord-border: #4e5058;
+@discord-text: #dbdee1;
+@discord-heading: #6cb6ff;
+@discord-title: #f2f3f5;
+@discord-link: #00a8fc;
+@discord-code: #1e1f22;
+@discord-monospace: Consolas, "Andale Mono", "Courier New", monospace;
+
+.discord-code-block() {
+	border: 1px solid;
+	border-color: @discord-border;
+	border-radius: 4px;
+	background: @discord-background;
+	color: @discord-text;
+	font-family: @discord-monospace;
+	font-size: 0.875rem;
+	line-height: 1.4;
+}

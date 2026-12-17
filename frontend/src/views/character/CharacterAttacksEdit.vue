@@ -2,13 +2,14 @@
 import type { AvraeCharacter } from "@/components/Characters/utils";
 import type { FeatureEntity } from "~/shared";
 import { useLocalStorage } from "@vueuse/core";
-import { onMounted, provide, ref, useTemplateRef } from "vue";
+import { computed, onMounted, provide, ref, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
 import { useHotkey } from "vuetify";
 import EditAutomation from "@/components/Automations/EditAutomation.vue";
 import ImportAutomationUtil
 	from "@/components/Automations/ImportAutomationUtil.vue";
 import { getAvraeCharacterByUpstream } from "@/components/Characters/utils";
+import { testCasterKey } from "@/components/TestAutomation/data";
 import { getUmami } from "@/utils/app/analytics";
 import { useToast } from "@/utils/app/toast";
 import { useRecentPages } from "@/utils/app/useRecentPages";
@@ -98,6 +99,7 @@ const loadFeature = async (feature: FeatureEntity) => {
 	addToast(`Successfully loaded ${feature.name}!`, { color: "success" });
 };
 
+provide(testCasterKey, computed(() => character.value ? { type: "character", character: character.value } : null));
 provide("setActionName", false);
 provide("setActionDescription", false);
 

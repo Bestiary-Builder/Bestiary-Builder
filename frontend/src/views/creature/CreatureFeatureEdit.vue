@@ -8,6 +8,7 @@ import { useRules } from "vuetify/labs/rules";
 import EditAutomation from "@/components/Automations/EditAutomation.vue";
 import ImportAutomationUtil from "@/components/Automations/ImportAutomationUtil.vue";
 import Editor from "@/components/StatblockEditor/Editor.vue";
+import { testCasterKey } from "@/components/TestAutomation/data";
 import { activation_type } from "@/components/VisualEditor/util";
 import { useToast } from "@/utils/app/toast";
 import { useRecentPages } from "@/utils/app/useRecentPages";
@@ -22,6 +23,7 @@ const type = $route.params.type as keyof Features;
 const aid = $route.params.aid as any;
 const data = ref<Statblock>();
 const rawInfo = ref<CreatureResponse | null>(null);
+provide(testCasterKey, computed(() => data.value ? { type: "creature", id: $route.params.id.toString(), statblock: data.value } : null));
 let hasImported = false;
 
 const { addToast, updateToast, removeToast } = useToast();

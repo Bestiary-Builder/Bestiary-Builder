@@ -1,5 +1,6 @@
 import type { RunOutput, RunPayload } from "./avraeRunner";
 import type { WorkerRequest, WorkerResponse } from "./avrae.worker";
+import type { CombatOutput, CombatPayload } from "./combatTypes";
 import bundleUrl from "../assets/avrae-bundle.zip?url";
 
 export interface AvraeClientOptions {
@@ -48,7 +49,13 @@ export const createAvraeClient = async (options: AvraeClientOptions = { bundleUr
     return call<RunOutput>({ type: "run", payload });
   };
 
+  /** Applies one action to a saved combat and resolves to the updated one. See combatTypes.ts for the actions. */
+  const runCombat = async (payload: CombatPayload) => {
+    await ready;
+    return call<CombatOutput>({ type: "combat", payload });
+  };
+
   const terminate = () => worker.terminate();
 
-  return { ready, run, terminate };
+  return { ready, run, runCombat, terminate };
 };
