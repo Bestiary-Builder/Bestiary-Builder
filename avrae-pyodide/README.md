@@ -158,5 +158,14 @@ Verified on Pyodide **314.0.8 (Python 3.14)** and **0.27.7 (Python 3.12)**.
 
 ## License note
 
-Avrae is **GPL-3.0**. Serving the bundle to browsers distributes Avrae's code, so the app that ships it needs to be
-GPL-compatible (and offer source). `draconic`, `d20`, `lark-parser` and PyYAML are MIT.
+The repository's root `LICENSE.md` is **MPL-2.0**; it does not replace upstream licenses for bundled code.
+`assets/avrae-bundle.zip` ships complete upstream license texts and copyright notices under `LICENSES/`, plus
+`LICENSES/manifest.json` identifying their sources. Avrae's included license is **GPL version 3**; d20,
+lark-parser, cachetools, draconic and PyYAML include **MIT** terms. Distributing this archive (including serving
+it to browsers) carries the upstream licenses' obligations, including applicable GPL corresponding-source
+requirements. Including notices alone does not resolve application-level license compatibility or all
+source-distribution obligations.
+
+`build_bundle.py` collects license and copyright notices from the Avrae checkout and installed Python
+dependencies. Building requires distribution metadata and nonempty license files for every dependency;
+missing required notices abort the build.

@@ -71,6 +71,14 @@ To resume working on the project after upstream changes from other contributors 
     - For other code editors, start both the backend and the frontend by running "npm run dev" in the project root.
 6. Check that everything is working as it should.
 
+## Licensing
+
+The root `LICENSE.md` is **MPL-2.0**. Third-party code in the Avrae/Pyodide runtime retains its upstream licenses:
+the shipped `avrae-bundle.zip` includes Avrae's GPL v3 text and the MIT license/copyright notices for d20,
+lark-parser, cachetools, draconic and PyYAML. See [the runtime license documentation](avrae-pyodide/README.md#license-note)
+for notice locations, packaging requirements, and distribution obligations. These
+notices do not relicense the repository or by themselves establish application-level license compatibility.
+
 ## Made by
 
 This project was made by [Stevnbak](https://github.com/Stevnbak) and [VeryGreatFrog](https://github.com/VeryGreatFrog)
