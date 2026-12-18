@@ -74,6 +74,13 @@ const getHint = (message: string, cvars: string[]) => {
 	if (undefinedName)
 		return describeUnknown([undefinedName], cvars);
 
+	// " is not a valid stat", from a list of saves in an effect such as `save_dis: [dex, " "]`
+	const [, stat] = message.match(/^(.*) is not a valid stat$/s) ?? [];
+	if (stat !== undefined) {
+		const listed = stat.trim() ? `${code(stat)} is not` : "One of the entries is empty, which is not";
+		return `${listed} a stat. Check the save and check lists of the effects, such as save_adv and save_dis: each entry has to be str, dex, con, int, wis, cha or all.`;
+	}
+
 	// "Error in SetVariable (`x = myCvar + 1`):\nError evaluating expression: can only concatenate str (not "int") to str"
 	const [, assigned] = message.match(/^Error in SetVariable \(`\w+ = (.*)`\)/) ?? [];
 	if (assigned !== undefined)

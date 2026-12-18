@@ -17,7 +17,7 @@
 				<b>Starting over:</b> <b>Undo</b> takes back the last change to the combat, and <b>New combat</b> starts things over.
 			</li>
 			<li>
-				<b>Nothing here is real:</b> the combat is not saved, and starts over when you leave or refresh the page. Your creature, your Avrae character and everything else are not touched.
+				<b>This is not real Avrae:</b> the combat is not saved, and starts over when you leave or refresh the page. Your creature, your Avrae character and everything else are not modified.
 			</li>
 		</ul>
 	</details>
