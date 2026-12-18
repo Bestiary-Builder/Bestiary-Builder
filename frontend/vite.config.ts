@@ -53,10 +53,14 @@ export default defineConfig({
 			input: "index.html",
 		},
 	},
+	worker: {
+		format: "es" // the Avrae worker has dynamic imports, which the default format does not support
+	},
 	optimizeDeps: {
 		esbuildOptions: {
 			target: "esnext"
-		}
+		},
+		exclude: ["pyodide"]
 	},
 	server: {
 		proxy: {

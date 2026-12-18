@@ -1,5 +1,5 @@
-import type { FeatureEntity, Statblock } from "~/shared";
-import { displayCasterCasting, displayInnateCasting } from "~/shared";
+import type { FeatureEntity, Statblock } from "./types";
+import { displayCasterCasting, displayInnateCasting } from "./statblock-helpers";
 
 interface SpellcastingFeatureOptions {
 	separateParagraphs?: boolean;
@@ -12,7 +12,7 @@ export function getSpellcastingFeatures(
 ): { traits: FeatureEntity[]; actions: FeatureEntity[] } {
 	const traits = [...creature.features.features];
 	const actions = [...creature.features.actions];
-	const displayCreature = structuredClone(creature);
+	const displayCreature = JSON.parse(JSON.stringify(creature)) as Statblock;
 	const formatDescription = (description: string) => separateParagraphs ? description.replaceAll("\n", "\n\n") : description;
 	const caster = creature.spellcasting.casterSpells;
 

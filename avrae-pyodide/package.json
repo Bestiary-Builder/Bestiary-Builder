@@ -1,0 +1,22 @@
+{
+	"name": "avrae-pyodide",
+	"type": "module",
+	"version": "0.1.0",
+	"description": "Run Avrae automation in the browser.",
+	"scripts": {
+		"build:bundle": "python scripts/build_bundle.py ../avrae",
+		"test:smoke": "tsx scripts/smoke-test.ts",
+		"test:combat": "tsx scripts/combat-test.ts",
+		"lint": "eslint .",
+		"lint:fix": "eslint . --fix",
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"pyodide": "314.0.8"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"tsx": "^4.0.0",
+		"typescript": "^5.0.0"
+	}
+}

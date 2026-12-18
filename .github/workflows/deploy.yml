@@ -78,6 +78,14 @@ jobs:
             - name: Run backend tests
               working-directory: backend
               run: bun run test
+            - name: Run frontend tests
+              working-directory: frontend
+              run: bun run test
+            - name: Run Avrae Pyodide tests
+              working-directory: avrae-pyodide
+              run: |
+                  bun scripts/smoke-test.ts
+                  bun scripts/combat-test.ts
             - name: Typecheck all workspaces
               run: |
                   bun run --cwd shared type-check
@@ -88,6 +96,7 @@ jobs:
                   bun run --cwd shared lint
                   bun run --cwd backend lint
                   bun run --cwd frontend lint
+                  bun run --cwd avrae-pyodide lint
             - name: Resolve lowercase image repository
               id: repository
               env:

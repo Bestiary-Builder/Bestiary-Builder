@@ -42,6 +42,9 @@ jobs:
             - name: Lint frontend
               working-directory: ./frontend
               run: bun run lint
+            - name: Lint avrae-pyodide
+              working-directory: ./avrae-pyodide
+              run: bun run lint
 
     build-and-test:
         runs-on: ubuntu-latest
@@ -90,3 +93,11 @@ jobs:
             - name: Running backend tests
               working-directory: ./backend
               run: bun run test
+            - name: Running frontend tests
+              working-directory: ./frontend
+              run: bun run test
+            - name: Running Avrae Pyodide tests
+              working-directory: ./avrae-pyodide
+              run: |
+                  bun scripts/smoke-test.ts
+                  bun scripts/combat-test.ts
