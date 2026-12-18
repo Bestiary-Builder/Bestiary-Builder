@@ -7,7 +7,7 @@
 				else, a test monster does. It starts against a few example monsters, and you can add more with <b>Add combatant</b>.
 			</li>
 			<li>
-				<b>Running:</b> pick who the automation targets and then press <b>Run</b>. You can add arguments by typing the same arguments you would use in Discord, such as <code>adv -dc 15</code>.
+				<b>Running:</b> type the arguments you would use in Discord and press <b>Run</b>. Pick targets with <code>-t</code>, such as <code>-t Skeleton -t Ogre adv -dc 15</code>. <b>Used by</b> next to <b>Run</b> picks who uses the automation.
 			</li>
 			<li>
 				<b>Turns and effects:</b> press <b>Next turn</b> to see effects count down and end. Select a combatant in the list to

@@ -4,6 +4,7 @@ import type { AttackModel } from "~/shared";
 import { useElementVisibility } from "@vueuse/core";
 import { computed, ref, useTemplateRef, watch } from "vue";
 import AddCombatant from "./AddCombatant.vue";
+import { avraeArguments } from "./avraeArguments";
 import CombatantCard from "./CombatantCard.vue";
 import DiscordEmbed from "./DiscordEmbed.vue";
 import InitiativeList from "./InitiativeList.vue";
@@ -23,9 +24,8 @@ watch(() => attacks.value.length, (length) => {
 		attackIndex.value = 0;
 });
 
-// who it involves
+// who it involves: the targets are part of the arguments, as `-t` in Discord
 const caster = ref<string | null>(null);
-const targets = ref<string[]>([]);
 const args = ref("");
 
 const combatants = computed(() => view.value?.combatants ?? []);
@@ -38,23 +38,21 @@ const casterPlaceholder = computed(() => {
 	return current.is_group ? `Pick a member of ${current.name}` : `Current turn (${current.name})`;
 });
 const combatantItems = computed(() => combatants.value.map(c => ({ title: c.name, value: c.id })));
-const targetItems = computed(() => [
-	...combatantItems.value,
-	...(view.value?.order ?? []).filter(entry => entry.is_group).map(g => ({ title: `${g.name} (group)`, value: g.id }))
-]);
+
+/** Avrae needs quotes around a name with spaces in it. */
+const quote = (name: string) => /\s/.test(name) ? `"${name}"` : name;
 
 watch([view, casterId], ([current, newCaster], [previous, oldCaster]) => {
 	if (!current)
 		return;
-	// a new combat starts with its caster and a first target selected, so that it is ready to run
+	// a new combat starts with its caster and a first target filled in, so that it is ready to run
 	if (!previous || newCaster !== oldCaster) {
 		caster.value = newCaster;
-		targets.value = combatants.value.filter(c => c.id !== newCaster).slice(0, 1).map(c => c.id);
+		const target = combatants.value.find(c => c.id !== newCaster);
+		args.value = target ? `-t ${quote(target.name)}` : "";
 	}
-	// forget who is no longer in combat
-	const ids = targetItems.value.map(item => item.value);
-	targets.value = targets.value.filter(id => ids.includes(id));
-	if (caster.value && !ids.includes(caster.value))
+	// forget a caster who is no longer in combat
+	if (caster.value && !combatants.value.some(c => c.id === caster.value))
 		caster.value = null;
 });
 
@@ -82,9 +80,17 @@ watch(isEndVisible, (isVisible) => {
 });
 const scrollToNewest = () => resultsEnd.value?.scrollIntoView({ block: "end", behavior: "smooth" });
 
-/** Uses an attack on the selected targets, with the arguments that were filled in. */
+/** Adds an argument from the list at the end, ready for what it needs filled in. */
+const argsField = useTemplateRef("argsField");
+const addArgument = (insert: string) => {
+	const current = args.value.trimEnd();
+	args.value = current ? `${current} ${insert}` : insert;
+	argsField.value?.focus();
+};
+
+/** Uses an attack with the arguments that were filled in, which include its targets. */
 const attackTargets = async (options: Pick<AttackAction, "attack" | "caster" | "effect_id">) =>
-	act({ type: "attack", targets: targets.value, args: args.value, ...options });
+	act({ type: "attack", args: args.value, ...options });
 
 const runAutomation = async () => {
 	if (attack.value)
@@ -100,7 +106,7 @@ const runAutomation = async () => {
 				<header>
 					<h2>Test {{ attack?.name || "automation" }}</h2>
 					<p class="text-medium-emphasis">
-						Test your automation in a combat that is run by the real Avrae, directly in your browser.
+						Test your automation in a combat that is run in a simulation of Avrae, directly in your browser.
 					</p>
 				</header>
 
@@ -117,26 +123,41 @@ const runAutomation = async () => {
 									:items="attacks.map((a, value) => ({ title: a.name, value }))"
 								/>
 							</v-col>
-							<v-col cols="12" sm="6" lg="3">
-								<v-select
-									v-model="caster" label="Attacl is used by" :items="combatantItems" hide-details clearable
-									:placeholder="casterPlaceholder" persistent-placeholder
-								/>
-							</v-col>
-							<v-col cols="12" sm="6" lg="5">
-								<v-select v-model="targets" label="Targets" :items="targetItems" multiple chips closable-chips hide-details />
-							</v-col>
-							<v-col cols="12" lg="4">
+							<v-col cols="12">
 								<v-text-field
-									v-model="args" label="Avrae arguments" placeholder="adv -d 1d4 -dc 15" hide-details
-									@keydown.enter="runAutomation()"
-								/>
+									ref="argsField" v-model="args" label="Avrae Arguments" placeholder="-t Goblin adv -d 1d4 -dc 15" hide-details
+									persistent-placeholder @keydown.enter="runAutomation()"
+								>
+									<template #append-inner>
+										<v-menu location="bottom end" max-height="400">
+											<template #activator="{ props: menu }">
+												<v-btn v-bind="menu" icon="mdi:tune" variant="text" size="small" aria-label="List of arguments" />
+											</template>
+											<v-list density="compact" max-width="480">
+												<template v-for="({ group, items }, index) in avraeArguments" :key="group">
+													<v-divider v-if="index > 0" class="my-1" />
+													<v-list-subheader>{{ group }}</v-list-subheader>
+													<v-list-item
+														v-for="item in items" :key="item.syntax" :title="item.syntax" :subtitle="item.description"
+														@click="addArgument(item.insert)"
+													/>
+												</template>
+											</v-list>
+										</v-menu>
+									</template>
+								</v-text-field>
 							</v-col>
 						</v-row>
-						<v-btn
-							class="mt-4" size="large" variant="elevated" color="primary" prepend-icon="mdi:play" :disabled="!attack" :loading="busy"
-							:text="attack ? `Run ${attack.name}` : 'No automation to run'" @click="runAutomation()"
-						/>
+						<div class="d-flex flex-wrap align-center ga-4 mt-4">
+							<v-btn
+								size="large" variant="elevated" color="primary" prepend-icon="mdi:play" :disabled="!attack" :loading="busy"
+								:text="attack ? `Run ${attack.name}` : 'No automation to run'" @click="runAutomation()"
+							/>
+							<v-select
+								v-model="caster" class="caster" label="Attack is made by" :items="combatantItems" density="compact" hide-details clearable
+								:placeholder="casterPlaceholder" persistent-placeholder
+							/>
+						</div>
 					</section>
 
 					<v-divider />
@@ -211,6 +232,10 @@ const runAutomation = async () => {
 	.new-result {
 		animation: none;
 	}
+}
+
+.caster {
+	flex: 0 1 16rem;
 }
 
 .results-end {
