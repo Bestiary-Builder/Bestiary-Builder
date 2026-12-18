@@ -10,6 +10,15 @@
 @discord-code: #1e1f22;
 @discord-monospace: Consolas, "Andale Mono", "Courier New", monospace;
 
+.discord-link() {
+	color: @discord-link;
+	text-decoration: none;
+
+	&:hover {
+		text-decoration: underline;
+	}
+}
+
 .discord-code-block() {
 	border: 1px solid;
 	border-color: @discord-border;

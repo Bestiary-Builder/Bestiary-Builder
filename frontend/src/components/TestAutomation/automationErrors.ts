@@ -59,6 +59,15 @@ const describeCalculation = (expression: string, cvars: string[]) => {
 		: null;
 };
 
+/**
+ * Avrae loads spells and features from D&D Beyond's licensed game data, which the test cannot load. It then reports them
+ * as missing, the same way as an id that is wrong.
+ */
+const isLicensedContent = (message: string) =>
+	/Spell \d+ not found|Invalid entity specified in text|Invalid ability specified in AbilityReference/.test(message);
+
+const LICENSED_CONTENT_NOTE = "This is not a mistake in your automation. Spells and abilities from D&D Beyond are licensed content, which cannot be loaded here. Test this part in Discord instead.";
+
 /** What is probably wrong, for the mistakes that Avrae does not explain itself. */
 const getHint = (message: string, cvars: string[]) => {
 	const [, undefinedName] = message.match(/(\w+) is not defined/) ?? [];
@@ -100,32 +109,55 @@ const getActionName = (action: CombatAction) => {
 };
 
 /** For an automation that Avrae stopped, so that nothing has changed. */
-export const createErrorEmbed = (action: CombatAction, message: string, cvars: string[]): Embed => ({
-	title: `${getActionName(action)} failed`,
-	description: [getHint(message, cvars), `Avrae's error: ${message}`].filter(Boolean).join("\n\n"),
-	footer: { text: "Nothing was changed." },
-	color: ERROR_COLOR
-});
+export const createErrorEmbed = (action: CombatAction, message: string, cvars: string[]): Embed => {
+	const footer = { text: "Nothing was changed." };
+	if (isLicensedContent(message)) {
+		return {
+			title: `${getActionName(action)} could not be tested`,
+			description: `${LICENSED_CONTENT_NOTE}\n\nAvrae's message: ${message}`,
+			footer
+		};
+	}
+	return {
+		title: `${getActionName(action)} failed`,
+		description: [getHint(message, cvars), `Avrae's error: ${message}`].filter(Boolean).join("\n\n"),
+		footer,
+		color: ERROR_COLOR
+	};
+};
 
-const ERROR_LINE = /^\*\*Error\*\*: (.*)$/gm;
+/** A line in which Avrae reports an error or warning, such as "**Error**: x is not defined". */
+const MESSAGE_LINE = /^\*\*(Error|Warning)\*\*: (.*)$/gm;
 
-/** Avrae carries on after an error inside a target and only mentions it in the embed. This makes it red and adds hints. */
+/**
+ * Avrae carries on after an error inside a target and only mentions it in the embed. This makes it red and adds hints,
+ * and explains the messages that come from what cannot be tested here, without making those red.
+ */
 export const highlightErrors = (embed: EmbedData, cvars: string[]): EmbedData => {
-	if (!embed.fields.some(({ value }) => value.search(ERROR_LINE) !== -1))
-		return embed;
+	let changed = false;
+	let hasError = false;
 	const fields = embed.fields.map(field => ({
 		...field,
-		value: field.value.replace(ERROR_LINE, (line, message: string) => {
+		value: field.value.replace(MESSAGE_LINE, (line, kind: string, message: string) => {
+			if (isLicensedContent(message)) {
+				changed = true;
+				return `${line}\n**Note**: ${LICENSED_CONTENT_NOTE}`;
+			}
+			if (kind !== "Error")
+				return line;
+			changed = hasError = true;
 			const hint = getHint(message, cvars);
 			return hint ? `${line}\n**Hint**: ${hint}` : line;
 		})
 	}));
-	return { ...embed, fields, color: ERROR_COLOR };
+	if (!changed)
+		return embed;
+	return { ...embed, fields, color: hasError ? ERROR_COLOR : embed.color };
 };
 
 /** Avrae leaves a `{variable}` that it does not know in the text, without an error. */
 export const createLeftoverEmbed = ({ title, description, fields }: EmbedData, cvars: string[]): Embed | null => {
-	const text = [title, description, ...fields.flatMap(({ name, value }) => [name, value])].join("\n").replace(ERROR_LINE, "");
+	const text = [title, description, ...fields.flatMap(({ name, value }) => [name, value])].join("\n").replace(MESSAGE_LINE, "");
 	const leftovers = [...new Set(text.match(/\{[^{}\n]+\}/g))];
 	if (!leftovers.length)
 		return null;

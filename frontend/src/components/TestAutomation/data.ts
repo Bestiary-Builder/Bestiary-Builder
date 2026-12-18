@@ -18,15 +18,20 @@ export interface CombatantPreset {
 	statblock: Statblock;
 }
 
-type Scores = [str: number, dex: number, con: number, int: number, wis: number, cha: number];
-
-interface Extras extends Partial<Pick<Defenses, "resistances" | "immunities" | "vulnerabilities">> {
+interface StatblockOptions extends Partial<Pick<Defenses, "resistances" | "immunities" | "vulnerabilities">> {
+	name: string;
+	/** The creature type, such as "Fiend (Devil)". */
+	race: string;
+	ac: number;
+	hp: number;
+	scores: [str: number, dex: number, con: number, int: number, wis: number, cha: number];
 	proficiencyBonus?: number;
+	/** The saves it is proficient in. */
 	saves?: Stat[];
 }
 
-const createStatblock = (name: string, race: string, ac: number, hp: number, [str, dex, con, int, wis, cha]: Scores, extras: Extras = {}) => {
-	const { proficiencyBonus = 2, saves = [], ...defenses } = extras;
+const createStatblock = ({ name, race, ac, hp, scores, proficiencyBonus = 2, saves = [], ...defenses }: StatblockOptions) => {
+	const [str, dex, con, int, wis, cha] = scores;
 	const statblock = structuredClone(defaultStatblock);
 	statblock.description.name = name;
 	statblock.core.race = race;
@@ -45,51 +50,115 @@ const weapons = (condition: string) => ["Bludgeoning", "Piercing", "Slashing"].m
 
 /** Average at everything, with a spell save DC and spell attack bonus, so most automations work with it. */
 export const createFallbackMonster = () => {
-	const statblock = createStatblock("Test Monster", "Humanoid", 15, 60, [16, 14, 14, 16, 14, 14], { proficiencyBonus: 3 });
+	const statblock = createStatblock({
+		name: "Test Monster",
+		race: "Humanoid",
+		ac: 15,
+		hp: 60,
+		scores: [16, 14, 14, 16, 14, 14],
+		proficiencyBonus: 3
+	});
 	statblock.spellcasting.casterSpells.spellCastingAbility = "int";
 	return statblock;
 };
 
 /** 2014 SRD creatures with at least one of every creature type, without their features. */
 const srdMonsters = [
-	createStatblock("Goblin", "Humanoid (Goblinoid)", 15, 7, [8, 14, 10, 10, 8, 8]),
-	createStatblock("Black Pudding", "Ooze", 7, 85, [16, 5, 16, 1, 6, 1], { immunities: ["Acid", "Cold", "Lightning", "Slashing"] }),
-	createStatblock("Brown Bear", "Beast", 11, 34, [19, 10, 16, 2, 13, 7]),
-	createStatblock("Couatl", "Celestial", 19, 97, [16, 20, 17, 18, 20, 18], {
+	createStatblock({ name: "Goblin", race: "Humanoid (Goblinoid)", ac: 15, hp: 7, scores: [8, 14, 10, 10, 8, 8] }),
+	createStatblock({
+		name: "Black Pudding",
+		race: "Ooze",
+		ac: 7,
+		hp: 85,
+		scores: [16, 5, 16, 1, 6, 1],
+		immunities: ["Acid", "Cold", "Lightning", "Slashing"]
+	}),
+	createStatblock({ name: "Brown Bear", race: "Beast", ac: 11, hp: 34, scores: [19, 10, 16, 2, 13, 7] }),
+	createStatblock({
+		name: "Couatl",
+		race: "Celestial",
+		ac: 19,
+		hp: 97,
+		scores: [16, 20, 17, 18, 20, 18],
 		saves: ["con", "wis", "cha"],
 		resistances: ["Radiant"],
 		immunities: ["Psychic", ...weapons("Nonmagical")]
 	}),
-	createStatblock("Dryad", "Fey", 11, 22, [10, 12, 11, 14, 15, 18]),
-	createStatblock("Fire Elemental", "Elemental", 13, 102, [10, 17, 16, 6, 10, 7], {
+	createStatblock({ name: "Dryad", race: "Fey", ac: 11, hp: 22, scores: [10, 12, 11, 14, 15, 18] }),
+	createStatblock({
+		name: "Fire Elemental",
+		race: "Elemental",
+		ac: 13,
+		hp: 102,
+		scores: [10, 17, 16, 6, 10, 7],
 		proficiencyBonus: 3,
 		resistances: weapons("Nonmagical"),
 		immunities: ["Fire", "Poison"]
 	}),
-	createStatblock("Gibbering Mouther", "Aberration", 9, 67, [10, 8, 16, 3, 10, 6]),
-	createStatblock("Imp", "Fiend (Devil)", 13, 10, [6, 17, 13, 11, 12, 14], {
+	createStatblock({ name: "Gibbering Mouther", race: "Aberration", ac: 9, hp: 67, scores: [10, 8, 16, 3, 10, 6] }),
+	createStatblock({
+		name: "Imp",
+		race: "Fiend (Devil)",
+		ac: 13,
+		hp: 10,
+		scores: [6, 17, 13, 11, 12, 14],
 		resistances: ["Cold", ...weapons("Nonmagical Nonsilvered")],
 		immunities: ["Fire", "Poison"]
 	}),
-	createStatblock("Iron Golem", "Construct", 20, 210, [24, 9, 20, 3, 11, 1], {
+	createStatblock({
+		name: "Iron Golem",
+		race: "Construct",
+		ac: 20,
+		hp: 210,
+		scores: [24, 9, 20, 3, 11, 1],
 		proficiencyBonus: 5,
 		immunities: ["Fire", "Poison", "Psychic", ...weapons("Nonmagical Nonadamantine")]
 	}),
-	createStatblock("Ogre", "Giant", 11, 59, [19, 8, 16, 5, 7, 7]),
-	createStatblock("Rust Monster", "Monstrosity", 14, 27, [13, 12, 13, 2, 13, 6]),
-	createStatblock("Shadow", "Undead", 12, 16, [6, 14, 13, 6, 10, 8], {
+	createStatblock({ name: "Ogre", race: "Giant", ac: 11, hp: 59, scores: [19, 8, 16, 5, 7, 7] }),
+	createStatblock({ name: "Rust Monster", race: "Monstrosity", ac: 14, hp: 27, scores: [13, 12, 13, 2, 13, 6] }),
+	createStatblock({
+		name: "Shadow",
+		race: "Undead",
+		ac: 12,
+		hp: 16,
+		scores: [6, 14, 13, 6, 10, 8],
 		resistances: ["Acid", "Cold", "Fire", "Lightning", "Thunder", ...weapons("Nonmagical")],
 		immunities: ["Necrotic", "Poison"],
 		vulnerabilities: ["Radiant"]
 	}),
-	createStatblock("Skeleton", "Undead", 13, 13, [10, 14, 15, 6, 8, 5], { immunities: ["Poison"], vulnerabilities: ["Bludgeoning"] }),
-	createStatblock("Treant", "Plant", 16, 138, [23, 8, 21, 12, 16, 12], {
+	createStatblock({
+		name: "Skeleton",
+		race: "Undead",
+		ac: 13,
+		hp: 13,
+		scores: [10, 14, 15, 6, 8, 5],
+		immunities: ["Poison"],
+		vulnerabilities: ["Bludgeoning"]
+	}),
+	createStatblock({
+		name: "Treant",
+		race: "Plant",
+		ac: 16,
+		hp: 138,
+		scores: [23, 8, 21, 12, 16, 12],
 		proficiencyBonus: 4,
 		resistances: ["Bludgeoning", "Piercing"],
 		vulnerabilities: ["Fire"]
 	}),
-	createStatblock("Werewolf", "Humanoid (Human Shapechanger)", 11, 58, [15, 13, 14, 10, 11, 10], { immunities: weapons("Nonmagical Nonsilvered") }),
-	createStatblock("Young Red Dragon", "Dragon", 18, 178, [23, 10, 21, 14, 11, 19], {
+	createStatblock({
+		name: "Werewolf",
+		race: "Humanoid (Human Shapechanger)",
+		ac: 11,
+		hp: 58,
+		scores: [15, 13, 14, 10, 11, 10],
+		immunities: weapons("Nonmagical Nonsilvered")
+	}),
+	createStatblock({
+		name: "Young Red Dragon",
+		race: "Dragon",
+		ac: 18,
+		hp: 178,
+		scores: [23, 10, 21, 14, 11, 19],
 		proficiencyBonus: 4,
 		saves: ["dex", "con", "wis", "cha"],
 		immunities: ["Fire"]
@@ -103,5 +172,5 @@ export const defaultTargets = ["Skeleton", "Ogre", "Young Red Dragon"]
 export const combatantPresets: CombatantPreset[] = [
 	...srdMonsters.map((statblock): CombatantPreset => ({ kind: "monster", statblock })),
 	{ kind: "monster", statblock: createFallbackMonster() },
-	{ kind: "common", statblock: createStatblock("Training Dummy", "Construct", 10, 500, [10, 10, 10, 10, 10, 10]) }
+	{ kind: "common", statblock: createStatblock({ name: "Training Dummy", race: "Construct", ac: 10, hp: 500, scores: [10, 10, 10, 10, 10, 10] }) }
 ];

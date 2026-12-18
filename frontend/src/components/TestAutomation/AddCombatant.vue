@@ -46,7 +46,8 @@ const add = () => {
 	const { kind, statblock } = form.value;
 	statblock.description.name = name.value;
 	statblock.core.race ??= ""; // a cleared combobox is null
-	emit("add", createAddAction(statblock, {
+	emit("add", createAddAction({
+		statblock,
 		kind,
 		name: freeName.value,
 		count: count.value,

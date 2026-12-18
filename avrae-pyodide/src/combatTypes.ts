@@ -231,6 +231,8 @@ export interface CombatResult {
 	effects_removed: EffectChange[];
 	/** `next_turn` only: whether a new round began. */
 	changed_round?: boolean;
+	/** Turn actions only: the message Avrae posts when the turn changes, or null if it is nobody's turn. */
+	turn_message?: string | null;
 	/** `attack` and `press_button` only. */
 	embed?: EmbedData;
 	result?: Record<string, unknown>;

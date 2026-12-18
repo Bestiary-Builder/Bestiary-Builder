@@ -46,16 +46,15 @@ export const createAvraeClient = async (options: AvraeClientOptions = { bundleUr
 		indexURL: options.indexURL,
 	});
 
-	const run = async (payload: RunPayload) => {
+	const callWhenReady = async <T>(request: DistributiveOmit<WorkerRequest, "id">) => {
 		await ready;
-		return call<RunOutput>({ type: "run", payload });
+		return call<T>(request);
 	};
 
+	const run = async (payload: RunPayload) => callWhenReady<RunOutput>({ type: "run", payload });
+
 	/** Applies one action to a saved combat and resolves to the updated one. See combatTypes.ts for the actions. */
-	const runCombat = async (payload: CombatPayload) => {
-		await ready;
-		return call<CombatOutput>({ type: "combat", payload });
-	};
+	const runCombat = async (payload: CombatPayload) => callWhenReady<CombatOutput>({ type: "combat", payload });
 
 	const terminate = () => worker.terminate();
 

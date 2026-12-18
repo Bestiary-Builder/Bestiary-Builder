@@ -2,7 +2,7 @@
 	"name": "avrae-pyodide",
 	"type": "module",
 	"version": "0.1.0",
-	"description": "Run Avrae's real Automation.run() in the browser with Pyodide",
+	"description": "Run Avrae automation in the browser.",
 	"scripts": {
 		"build:bundle": "python scripts/build_bundle.py ../avrae",
 		"test:smoke": "tsx scripts/smoke-test.ts",

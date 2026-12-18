@@ -18,7 +18,7 @@ from cogs5e.initiative import (
 )
 from cogs5e.initiative.combatant import Combatant
 from cogs5e.initiative.combatant_builders import CombatantNameBuilder
-from cogs5e.initiative.utils import create_combatant_id
+from cogs5e.initiative.utils import create_combatant_id, get_turn_str_content
 from cogs5e.models.character import Character
 from cogs5e.models.errors import InvalidArgument, NoSelectionElements
 from cogs5e.models.homebrew.bestiary import _monster_factory_bestiary_builder
@@ -313,17 +313,23 @@ def _remove_dead(combat, dead):
     return [f"{c.name} automatically removed from combat." for c in dead]
 
 
+def _turn_message(combat):
+    """The message Avrae posts in Discord when the turn changes."""
+    return get_turn_str_content(combat) if combat.current_combatant is not None else None
+
+
 async def _next_turn(combat, ctx, action):
     # dead monsters go at the end of their own turn, and only after advancing, so the removal cannot shift the turn
     current = combat.current_combatant
     dead = _dead_monsters(combat, _members(current)) if current is not None else []
     changed_round, messages = combat.advance_turn()
-    return {"messages": messages + _remove_dead(combat, dead), "changed_round": changed_round}
+    messages += _remove_dead(combat, dead)
+    return {"messages": messages, "changed_round": changed_round, "turn_message": _turn_message(combat)}
 
 
 async def _previous_turn(combat, ctx, action):
     combat.rewind_turn()
-    return {}
+    return {"turn_message": _turn_message(combat)}
 
 
 async def _goto_turn(combat, ctx, action):
@@ -331,13 +337,13 @@ async def _goto_turn(combat, ctx, action):
         combat.goto_turn(await combat.select_combatant(ctx, action["combatant"], select_group=True), True)
     else:
         combat.goto_turn(int(action["init"]))
-    return {}
+    return {"turn_message": _turn_message(combat)}
 
 
 async def _skip_rounds(combat, ctx, action):
     dead = [c for c in _dead_monsters(combat, combat.get_combatants()) if c is not combat.current_combatant]
-    messages = combat.skip_rounds(int(action.get("rounds", 1)))
-    return {"messages": messages + _remove_dead(combat, dead)}
+    messages = combat.skip_rounds(int(action.get("rounds", 1))) + _remove_dead(combat, dead)
+    return {"messages": messages, "turn_message": _turn_message(combat)}
 
 
 async def _reroll(combat, ctx, action):

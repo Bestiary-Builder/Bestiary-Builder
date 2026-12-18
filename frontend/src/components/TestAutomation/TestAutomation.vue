@@ -29,6 +29,14 @@ const targets = ref<string[]>([]);
 const args = ref("");
 
 const combatants = computed(() => view.value?.combatants ?? []);
+
+/** Who uses the automation when nobody is picked: the combatant whose turn it is, but not a group. */
+const casterPlaceholder = computed(() => {
+	const current = view.value?.order.find(entry => entry.id === view.value?.current?.id);
+	if (!current)
+		return "Nobody's turn yet";
+	return current.is_group ? `Pick a member of ${current.name}` : `Current turn (${current.name})`;
+});
 const combatantItems = computed(() => combatants.value.map(c => ({ title: c.name, value: c.id })));
 const targetItems = computed(() => [
 	...combatantItems.value,
@@ -55,15 +63,16 @@ const selectedId = ref<string | null>(null);
 const shown = computed(() => combatants.value.find(c => c.id === selectedId.value) ?? combatants.value.find(c => c.is_current));
 watch(() => view.value?.current?.id, () => selectedId.value = null);
 
-// the newest result is at the bottom, as in Discord
+// The newest result is at the bottom, as in Discord. One that is added off screen is announced with a button that
+// scrolls to it, unless it only follows from changing the turn.
 const results = useTemplateRef("results");
-watch(log, () => results.value?.scrollTo({ top: results.value.scrollHeight }), { flush: "post" });
-
-// a new result that is added off screen is announced with a button that scrolls to it
 const resultsEnd = useTemplateRef("resultsEnd");
 const isEndVisible = useElementVisibility(resultsEnd);
 const hasUnseenResult = ref(false);
-watch(log, () => {
+watch(log, (entries) => {
+	results.value?.scrollTo({ top: results.value.scrollHeight });
+	if (entries.at(-1)?.quiet)
+		return;
 	const bottom = resultsEnd.value?.getBoundingClientRect().bottom;
 	hasUnseenResult.value = bottom !== undefined && (bottom < 0 || bottom > window.innerHeight);
 }, { flush: "post" });
@@ -108,16 +117,16 @@ const runAutomation = async () => {
 									:items="attacks.map((a, value) => ({ title: a.name, value }))"
 								/>
 							</v-col>
-							<v-col cols="12" sm="6">
+							<v-col cols="12" sm="6" lg="3">
 								<v-select
-									v-model="caster" label="Used by" :items="combatantItems" hide-details clearable
-									:placeholder="view.current ? `Current turn (${view.current.name})` : 'Nobody\'s turn yet'" persistent-placeholder
+									v-model="caster" label="Attacl is used by" :items="combatantItems" hide-details clearable
+									:placeholder="casterPlaceholder" persistent-placeholder
 								/>
 							</v-col>
-							<v-col cols="12" sm="6">
+							<v-col cols="12" sm="6" lg="5">
 								<v-select v-model="targets" label="Targets" :items="targetItems" multiple chips closable-chips hide-details />
 							</v-col>
-							<v-col cols="12">
+							<v-col cols="12" lg="4">
 								<v-text-field
 									v-model="args" label="Avrae arguments" placeholder="adv -d 1d4 -dc 15" hide-details
 									@keydown.enter="runAutomation()"
@@ -134,7 +143,7 @@ const runAutomation = async () => {
 
 					<section aria-label="Combat">
 						<div class="d-flex flex-wrap align-center ga-2 mb-4">
-							<h3 class="">
+							<h3>
 								<b> Combat </b>
 							</h3>
 							<v-btn text="Next turn" color="primary" :disabled="busy || !combatants.length" prepend-icon="mdi:forward" @click="act({ type: 'next_turn' })" />
@@ -156,7 +165,7 @@ const runAutomation = async () => {
 							<b> Results </b>
 						</h3>
 						<div ref="results" class="results" role="log" tabindex="0" aria-label="Results, newest last">
-							<DiscordEmbed v-for="entry in log" :key="entry.id" :embed="entry.embed" />
+							<DiscordEmbed v-for="entry in log" :key="entry.id" :embed="entry.embed" :plain="entry.plain" />
 						</div>
 						<div ref="resultsEnd" class="results-end" />
 					</section>

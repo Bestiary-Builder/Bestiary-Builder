@@ -83,6 +83,7 @@ const tests: Record<string, () => Promise<void>> = {
 		assert.equal(first.view?.turn, 25);
 		assert.equal(first.view?.current?.name, "Top");
 		assert.equal(first.view?.next?.name, "Low");
+		assert.match(first.turn_message ?? "", /^\*\*Initiative 25 \(round 1\)\*\*: Top \(<@\d+>\)\n```md\nTop <30\/30 HP> \(AC 12\)```$/);
 		await act({ type: "next_turn" });
 		await act({ type: "next_turn" });
 		const wrapped = await act({ type: "next_turn" });
@@ -93,6 +94,7 @@ const tests: Record<string, () => Promise<void>> = {
 		const back = await act({ type: "previous_turn" });
 		assert.equal(back.view?.round, 1);
 		assert.equal(back.view?.current?.name, "Mid");
+		assert.match(back.turn_message ?? "", /^\*\*Initiative 15 \(round 1\)\*\*: Mid /);
 		assert.equal((await act({ type: "goto_turn", init: 20 })).view?.current?.name, "Low");
 		assert.equal((await act({ type: "goto_turn", combatant: "mid" })).view?.current?.name, "Mid");
 		assert.equal((await act({ type: "skip_rounds", rounds: 3 })).view?.round, 4);
@@ -409,6 +411,34 @@ tests["player characters"] = async () => {
 	await fails({ type: "add", kind: "player", combatant: ara }, /already exists/);
 	const missing = await avrae.runCombat({ combat: state(), action: { type: "view" } });
 	assert.ok(!missing.ok && /was not passed/.test(missing.error.message));
+};
+
+/**
+ * Spells, and the descriptions and counters of features, come from D&D Beyond's licensed game data, which is not in the
+ * bundle. Avrae then reports them as not found in the embed, the same way it does when an id is wrong.
+ */
+tests["licensed content"] = async () => {
+	const ara: CharacterData = { ...loadCharacter(), consumables: [] };
+	const { act, fails } = createSession([ara]);
+	await act({ type: "start" });
+	await act({ type: "add", kind: "player", combatant: { owner: ara.owner, upstream: ara.upstream }, init: 20 });
+	await act({ type: "add", combatant: creature("Goblin"), init: 10 });
+	const run = async (caster: string, automation: unknown[]) =>
+		fieldText(await act({ type: "attack", caster, targets: ["Goblin"], attack: { name: "X", automation } }));
+	const ability = { id: 75, typeId: 12168134 }; // a class feature
+
+	assert.equal(await run("Goblin", [{ type: "spell", id: 2102 }]), "Meta: **Error**: Spell 2102 not found.");
+	assert.equal(await run("Goblin", onEach({ type: "spell", id: 2102, level: 3 })), "Meta: **Error**: Spell 2102 not found.");
+	assert.equal(await run("Goblin", [{ type: "text", text: ability }]), "Effect: **Error**: Invalid entity specified in text.");
+
+	const counter = { type: "counter", counter: ability, amount: "1" };
+	assert.equal(await run(ara.name, [counter]), "Meta: **Warning**: Could not use counter - Invalid ability specified in AbilityReference!");
+	assert.equal(await run("Goblin", [counter]), "Meta: **Warning**: Could not use counter - The caster does not have custom counters.");
+	assert.equal(await run(ara.name, [{ ...counter, errorBehaviour: "ignore" }]), "");
+	await fails(
+		{ type: "attack", caster: ara.name, targets: ["Goblin"], attack: { name: "X", automation: [{ ...counter, errorBehaviour: "raise" }] } },
+		/^Could not use counter: Invalid ability specified in AbilityReference!$/
+	);
 };
 
 tests["built-in variables and cvars"] = async () => {

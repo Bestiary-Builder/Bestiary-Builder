@@ -1,39 +1,21 @@
 <script setup lang="ts">
+import type { EmbedData } from "~/avrae-pyodide/src/avraeRunner";
 import MarkdownIt from "markdown-it";
 import { computed } from "vue";
 
-interface EmbedField {
-	name: string;
-	value: string;
-	inline?: boolean;
-}
-
-interface DiscordEmbed {
-	title?: string;
+/** What Avrae sends, plus the other parts that a Discord embed can have. */
+interface DiscordEmbed extends Partial<EmbedData> {
 	url?: string;
-	description?: string;
-	color?: number;
-	author?: {
-		name?: string;
-		url?: string;
-		icon_url?: string;
-	};
-	thumbnail?: {
-		url: string;
-	};
-	image?: {
-		url: string;
-	};
-	fields?: EmbedField[];
-	footer?: {
-		text?: string;
-		icon_url?: string;
-	};
+	author?: { name?: string; url?: string; icon_url?: string };
+	thumbnail?: { url: string };
+	image?: { url: string };
 	timestamp?: string;
 }
 
 const props = defineProps<{
 	embed: DiscordEmbed;
+	/** Shows the description as a plain message, without the embed around it. */
+	plain?: boolean;
 }>();
 
 const md = new MarkdownIt({
@@ -104,7 +86,7 @@ const timestamp = computed(() => {
 </script>
 
 <template>
-	<div class="discord-embed" :class="{ 'has-thumbnail': embed.thumbnail?.url }" :style="{ borderLeftColor: embedColor }">
+	<div class="discord-embed" :class="{ 'has-thumbnail': embed.thumbnail?.url, 'plain': plain }" :style="{ borderLeftColor: embedColor }">
 		<!-- Author -->
 		<div v-if="embed.author" class="embed-author">
 			<img v-if="embed.author.icon_url" :src="embed.author.icon_url" alt="" class="author-icon">
@@ -180,6 +162,14 @@ const timestamp = computed(() => {
 	&.has-thumbnail {
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
+
+	&.plain {
+		max-width: none;
+		min-width: min(100%, 20rem); // so the status block of each turn has the same width, unless it is longer
+		padding: 0;
+		border: none;
+		background: none;
+	}
 }
 
 .embed-author {
@@ -189,12 +179,9 @@ const timestamp = computed(() => {
 	font-weight: 600;
 
 	a {
-		color: inherit;
-		text-decoration: none;
+		.discord-link();
 
-		&:hover {
-			text-decoration: underline;
-		}
+		color: inherit;
 	}
 }
 
@@ -214,12 +201,7 @@ const timestamp = computed(() => {
 }
 
 a.embed-title {
-	color: @discord-link;
-	text-decoration: none;
-
-	&:hover {
-		text-decoration: underline;
-	}
+	.discord-link();
 }
 
 .embed-fields {
@@ -292,12 +274,7 @@ a.embed-title {
 	}
 
 	:deep(a) {
-		color: @discord-link;
-		text-decoration: none;
-
-		&:hover {
-			text-decoration: underline;
-		}
+		.discord-link();
 	}
 
 	:deep(strong) {
