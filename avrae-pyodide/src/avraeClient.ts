@@ -20,6 +20,23 @@ export const createAvraeClient = async (options: AvraeClientOptions = { bundleUr
 	const worker = new Worker(new URL("./avrae.worker.ts", import.meta.url), { type: "module" });
 	const pending = new Map<number, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
 	let nextId = 0;
+	let terminalError: Error | null = null;
+
+	const stop = (error: Error) => {
+		if (terminalError)
+			return;
+		terminalError = error;
+		worker.terminate();
+		for (const entry of pending.values())
+			entry.reject(error);
+		pending.clear();
+	};
+
+	worker.onerror = (event) => {
+		event.preventDefault();
+		stop(new Error(`Avrae worker failed: ${event.message || "The worker script could not be loaded."}`));
+	};
+	worker.onmessageerror = () => stop(new Error("The Avrae worker response could not be read."));
 
 	worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
 		const { id, result, error } = event.data;
@@ -34,9 +51,19 @@ export const createAvraeClient = async (options: AvraeClientOptions = { bundleUr
 
 	const call = <T>(request: DistributiveOmit<WorkerRequest, "id">) =>
 		new Promise<T>((resolve, reject) => {
+			if (terminalError) {
+				reject(terminalError);
+				return;
+			}
 			const id = nextId++;
 			pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
-			worker.postMessage({ ...request, id });
+			try {
+				worker.postMessage({ ...request, id });
+			}
+			catch (error) {
+				pending.delete(id);
+				reject(error);
+			}
 		});
 
 	/** Resolves once Pyodide + the Avrae bundle are loaded. Await it to show a loading state. */
@@ -56,7 +83,7 @@ export const createAvraeClient = async (options: AvraeClientOptions = { bundleUr
 	/** Applies one action to a saved combat and resolves to the updated one. See combatTypes.ts for the actions. */
 	const runCombat = async (payload: CombatPayload) => callWhenReady<CombatOutput>({ type: "combat", payload });
 
-	const terminate = () => worker.terminate();
+	const terminate = () => stop(new Error("The Avrae worker has been terminated."));
 
 	return { ready, run, runCombat, terminate };
 };
