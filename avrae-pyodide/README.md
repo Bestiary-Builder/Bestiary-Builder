@@ -11,22 +11,23 @@ It also runs Avrae's real `Combat`: initiative order, turns, groups and initiati
 Avrae's automation package imports a lot of bot infrastructure at module scope (disnake, motor, redis, aiohttp, …)
 that it never uses while executing. Rather than fork Avrae, `py/avrae_shim.py` installs an import hook that:
 
-* replaces those third-party modules with permissive stubs (`disnake`, `motor`, `pymongo`, `pydantic`, …),
+* replaces those third-party modules with permissive stubs (`disnake`, `motor`, `pymongo`, …),
 * provides *real* minimal implementations of what automation actually touches: `disnake.Embed`, discord.py's
-  `StringView` (used by Avrae's argument parser), `escape_markdown`, `disnake.ButtonStyle`, and the parts of
-  pydantic's `BaseModel` that combat options and character settings use,
+  `StringView` (used by Avrae's argument parser), `escape_markdown` and `disnake.ButtonStyle`,
 * stubs the Discord cog `cogs5e.initiative.cog`,
 * re-creates `ast.Num/Str/Bytes/NameConstant/Ellipsis` (removed in Python 3.14, still used by `draconic`).
 
 `py/avrae_bridge.py` then builds real `StatBlock`s, real `ParsedArguments`, a real embed, and awaits
-`Automation.run(...)`. `py/avrae_combat.py` does the same for combat. Everything (Avrae subset + d20 + lark + cachetools + draconic + pyyaml) is packed into one
-~400 KB zip, so there are **no runtime `micropip` installs** and no network access besides Pyodide itself.
+`Automation.run(...)`. `py/avrae_combat.py` does the same for combat. Attacks are first validated and cleaned up by Avrae's `automation-common` models, as
+`!a import` does: an empty optional field such as `duration: ""` becomes `null`, and automation that Avrae would refuse
+to import is an error with its message. Everything (Avrae subset + d20 + lark + cachetools + draconic + pyyaml +
+pydantic v1 as plain Python + automation-common) is packed into one ~600 KB zip, so there are **no runtime `micropip` installs** and no network access besides Pyodide itself.
 
 ## Layout
 
 ```
 py/avrae_shim.py        import hooks + stubs
-py/avrae_shim_real.py   Embed, StringView, escape_markdown, ButtonStyle, BaseModel
+py/avrae_shim_real.py   Embed, StringView, escape_markdown, ButtonStyle
 py/avrae_bridge.py      run_automation(json) -> json   (runs inside Pyodide)
 py/avrae_combat.py      run_combat_action(json) -> json (runs inside Pyodide)
 scripts/build_bundle.py builds assets/avrae-bundle.zip from an avrae checkout
@@ -42,7 +43,8 @@ scripts/combat-test.ts  end-to-end combat tests under Node + real Pyodide
 
 ```bash
 git clone https://github.com/avrae/avrae ../avrae
-pip install d20==1.1.2 cachetools lark-parser pyyaml git+https://github.com/avrae/draconic@master
+pip install d20==1.1.2 cachetools lark-parser pyyaml git+https://github.com/avrae/draconic@master \
+  "pydantic>=1.10.26,<2" git+https://github.com/avrae/automation-common@v4.4.0
 npm install
 npm run build:bundle      # -> assets/avrae-bundle.zip (records the avrae commit inside)
 npm run test:smoke
@@ -112,8 +114,8 @@ const added = await avrae.runCombat({
 | `press_button` | A button granted by an effect |
 
 `add` takes a statblock in `combatant`, or one creature of Bestiary Builder's Avrae export in `creature` (the result of
-`getCreatureData` from `shared`). Avrae's own bestiary importer reads the latter, but automation is not validated first
-as Avrae does, because those pydantic models are stubs here. Automation that cannot be read is an error.
+`getCreatureData` from `shared`). Avrae's own bestiary importer reads the latter, and validates its automation as in
+Discord. Automation that cannot be read is an error.
 
 Every result has:
 

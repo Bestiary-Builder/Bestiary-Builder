@@ -413,6 +413,31 @@ tests["player characters"] = async () => {
 	assert.ok(!missing.ok && /was not passed/.test(missing.error.message));
 };
 
+/** Attacks are validated and cleaned up the way `!a import` does it, before they run. */
+tests["import validation"] = async () => {
+	const { act, fails } = await start("Hero", "Goblin");
+	const mark = (effect: Record<string, unknown>) => ({
+		name: "Mark",
+		automation: onEach({ type: "ieffect2", name: "Marked", ...effect }),
+	});
+
+	// an empty optional field is left out, so the effect lasts until it is removed, as in Discord
+	const empty = await act({ type: "attack", caster: "Hero", targets: ["Goblin"], attack: mark({ duration: "", desc: "" }) });
+	assert.doesNotMatch(fieldText(empty), /Error/);
+	assert.deepEqual(find(empty, "Goblin").effects.map(e => [e.name, e.remaining, e.description]), [["Marked", null, null]]);
+
+	// spaces around a value are trimmed
+	const spaced = await act({ type: "attack", caster: "Hero", targets: ["Goblin"], attack: mark({ name: "Marked again", duration: " 2 " }) });
+	assert.equal(find(spaced, "Goblin").effects.find(e => e.name === "Marked again")?.remaining, 2);
+
+	// automation that Avrae refuses to import is not run
+	await fails(
+		{ type: "attack", caster: "Hero", targets: ["Goblin"], attack: { name: "Bad", automation: onEach({ type: "nope" }) } },
+		/^This is not a valid attack: ```py\n1 validation error for AttackList\n/,
+	);
+	await fails({ type: "attack", caster: "Hero", attack: { name: "x".repeat(256), automation: [] } }, /not a valid attack[\s\S]*255/);
+};
+
 /**
  * Spells, and the descriptions and counters of features, come from D&D Beyond's licensed game data, which is not in the
  * bundle. Avrae then reports them as not found in the embed, the same way it does when an id is wrong.
@@ -431,10 +456,12 @@ tests["licensed content"] = async () => {
 	assert.equal(await run("Goblin", onEach({ type: "spell", id: 2102, level: 3 })), "Meta: **Error**: Spell 2102 not found.");
 	assert.equal(await run("Goblin", [{ type: "text", text: ability }]), "Effect: **Error**: Invalid entity specified in text.");
 
-	const counter = { type: "counter", counter: ability, amount: "1" };
+	const counter = { type: "counter", counter: ability, amount: "1", errorBehaviour: "warn" };
 	assert.equal(await run(ara.name, [counter]), "Meta: **Warning**: Could not use counter - Invalid ability specified in AbilityReference!");
 	assert.equal(await run("Goblin", [counter]), "Meta: **Warning**: Could not use counter - The caster does not have custom counters.");
 	assert.equal(await run(ara.name, [{ ...counter, errorBehaviour: "ignore" }]), "");
+	// as after `!a import`: the validation fills in null for a missing errorBehaviour, which Avrae then treats as ignore
+	assert.equal(await run(ara.name, [{ ...counter, errorBehaviour: undefined }]), "");
 	await fails(
 		{ type: "attack", caster: ara.name, targets: ["Goblin"], attack: { name: "X", automation: [{ ...counter, errorBehaviour: "raise" }] } },
 		/^Could not use counter: Invalid ability specified in AbilityReference!$/

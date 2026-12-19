@@ -48,8 +48,8 @@ const renderMarkdown = (content?: string, inline = false) => {
 	if (!content)
 		return "";
 
-	// Avrae uses a bold space as an empty heading
-	const text = content.replaceAll("** **", "\u200B");
+	// Avrae uses a bold space as an empty heading, and Discord also starts a code block in the middle of a line
+	const text = content.replaceAll("** **", "\u200B").replace(/([^\n])```(\w*)\n/g, "$1\n```$2\n");
 	return inline ? md.renderInline(text) : md.render(text);
 };
 

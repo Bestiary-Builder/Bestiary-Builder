@@ -1,5 +1,4 @@
-"""Small real (non-stub) implementations of the few disnake/pydantic pieces that automation and combat really use."""
-import copy
+"""Small real (non-stub) implementations of the few disnake pieces that automation and combat really use."""
 import datetime
 import enum
 
@@ -18,69 +17,6 @@ class ButtonStyle(enum.IntEnum):
     green = 3
     red = 4
     url = 5
-
-
-def _own_annotations(cls):
-    try:  # Python 3.14+: annotations are lazy, and some names only exist under TYPE_CHECKING
-        import annotationlib
-    except ImportError:
-        return cls.__dict__.get("__annotations__", {})
-    return annotationlib.get_annotations(cls, format=annotationlib.Format.FORWARDREF)
-
-
-class BaseModel:
-    """
-    The slice of pydantic v1's BaseModel that CombatOptions and the settings classes use: defaults, parse_obj, dict.
-    It does not validate, apart from turning raw values back into enums where the default is an enum member.
-    """
-
-    def __init__(self, **data):
-        object.__setattr__(self, "__fields_set__", set())
-        defaults = self._field_defaults()
-        for name, default in defaults.items():
-            object.__setattr__(self, name, copy.deepcopy(default))
-        for name, value in data.items():
-            if name in defaults:
-                setattr(self, name, value)
-
-    def __setattr__(self, name, value):
-        default = self._field_defaults().get(name)
-        if isinstance(default, enum.Enum) and not isinstance(value, enum.Enum):
-            value = type(default)(value)
-        object.__setattr__(self, name, value)
-        self.__fields_set__.add(name)
-
-    @classmethod
-    def _field_defaults(cls):
-        if "_defaults_cache" not in cls.__dict__:
-            cls._defaults_cache = {
-                name: getattr(cls, name, None) for klass in reversed(cls.__mro__) for name in _own_annotations(klass)
-            }
-        return cls._defaults_cache
-
-    @classmethod
-    def parse_obj(cls, obj):
-        return cls(**obj)
-
-    def dict(self, *, exclude_unset=False):
-        return {
-            name: getattr(self, name)
-            for name in self._field_defaults()
-            if not exclude_unset or name in self.__fields_set__
-        }
-
-
-class _Unvalidated:
-    def __init__(self, data):
-        self._data = data
-
-    def dict(self):
-        return self._data
-
-
-def parse_obj_as(type_, obj, *, type_name=None):
-    """pydantic v1's parse_obj_as for a list of automation_common models, which are stubs here: nothing is validated."""
-    return [_Unvalidated(item) for item in obj]
 
 
 class Embed:

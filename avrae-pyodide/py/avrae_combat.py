@@ -8,11 +8,15 @@ combat comes out. The rules live in avrae. This file only replaces what `cogs5e.
 import copy
 import json
 import types
+from typing import List
 
 from avrae_bridge import BrowserContext, build_statblock, error_json, jsonable  # must come first: installs the shim
 
 import disnake  # (our stub package, with a real Embed)
 import gamedata
+import pydantic
+from automation_common.validation.models import AttackModel
+from automation_common.validation.utils import format_validation_error
 from cogs5e.initiative import (
     Combat, CombatantGroup, CombatantType, CombatOptions, InitiativeEffect, MonsterCombatant, PlayerCombatant,
 )
@@ -123,9 +127,21 @@ def _normalise_attack(data):
     return data
 
 
+def _validated_attack(data):
+    """
+    Checks and cleans up an attack the way `!a import` does before it is saved, e.g. an empty optional field such as
+    `duration: ""` becomes None. Automation that Avrae would refuse to import is an error with the same message.
+    """
+    try:
+        [model] = pydantic.parse_obj_as(List[AttackModel], [_normalise_attack(data)], type_name="AttackList")
+    except pydantic.ValidationError as e:
+        raise InvalidArgument(f"This is not a valid attack: ```py\n{format_validation_error(e)}\n```") from e
+    return model.dict()
+
+
 def _statblock_from(data):
     data = copy.deepcopy(data)  # avrae modifies what it is given
-    data["attacks"] = [_normalise_attack(a) for a in data.get("attacks") or []]
+    data["attacks"] = [_validated_attack(a) for a in data.get("attacks") or []]
     return build_statblock({k: data[k] for k in ("name", *STATBLOCK_FIELDS) if data.get(k) is not None})
 
 
@@ -143,7 +159,7 @@ def _monster_from(creature):
     try:
         return _monster_factory_bestiary_builder(creature, "Bestiary Builder")
     except (KeyError, TypeError, ValueError) as e:
-        # avrae validates automation before it gets this far, but the models it does that with are not in the browser
+        # the importer validates the automation itself, but not the rest of the creature
         raise InvalidArgument(f"{creature.get('name')} could not be read ({type(e).__name__}: {e}).") from e
 
 
@@ -446,7 +462,7 @@ async def _attack(combat, ctx, action):
             raise InvalidArgument(f"It is the turn of the group {caster.name}, so pass which member is the `caster`.")
 
     if isinstance(action["attack"], dict):
-        attack = Attack.from_dict(_normalise_attack(action["attack"]))
+        attack = Attack.from_dict(_validated_attack(copy.deepcopy(action["attack"])))
     else:
         attacks = list(caster.attacks)
         if (effect_id := action.get("effect_id")) is not None:

@@ -15,14 +15,8 @@ STUBBED_ROOTS = {
     "ddtrace", "launchdarkly", "ldclient", "PIL", "gspread", "rapidfuzz", "confluent_kafka", "markdownify",
     "psutil", "jwt", "meteor", "meteor_client", "MeteorClient", "aioredis", "pkg_resources", "dbl", "sentry_sdk", "numpy",
     "pymongo_inmemory", "httpx", "requests", "google", "oauth2client", "msgpack",
-    "automation_common", "pydantic",
 }
-
-# Stubbed even when a real copy is installed, so desktop tests exercise the same import graph as the browser.
-# automation_common only validates homebrew uploads, which never happens here.
-# pydantic is also used at runtime, so avrae_shim_real has the two parts that are needed: BaseModel for CombatOptions and
-# the settings classes, and parse_obj_as for the bestiary importer (it passes the attacks through without validating).
-FORCE_STUB = {"automation_common", "pydantic"}
+# pydantic and automation_common are real: they validate and clean up automation the way Avrae does when it is imported.
 
 
 class _Meta(type):
@@ -80,13 +74,6 @@ class _StubModule(types.ModuleType):
         return cls
 
 
-class _ForcedStubFinder(importlib.abc.MetaPathFinder):
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname.split(".")[0] in FORCE_STUB:
-            return _FINDER.find_spec(fullname, path, target)
-        return None
-
-
 class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split(".")[0] in STUBBED_ROOTS:
@@ -103,7 +90,6 @@ class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         pass
 
 
-_FINDER = _StubFinder()
 
 
 def install_ast_compat():
@@ -149,7 +135,6 @@ def install():
     install_first_party_stubs()
     if not any(isinstance(f, _StubFinder) for f in sys.meta_path):
         sys.meta_path.append(_StubFinder())  # appended: real packages (if present) still win
-        sys.meta_path.insert(0, _ForcedStubFinder())
 
 
 # First-party Discord cogs/UI modules: these are bot command handlers, never needed to *run* automation.
@@ -170,7 +155,7 @@ def install_first_party_stubs():
 
 def _real_overrides():
     from avrae_shim_real import (
-        BadArgument, BaseModel, ButtonStyle, Embed, ExpectedClosingQuoteError, StringView, escape_markdown, parse_obj_as,
+        BadArgument, ButtonStyle, Embed, ExpectedClosingQuoteError, StringView, escape_markdown,
     )
 
     return {
@@ -178,5 +163,4 @@ def _real_overrides():
         "disnake.utils": {"escape_markdown": escape_markdown},
         "disnake.ext.commands": {"BadArgument": BadArgument, "ExpectedClosingQuoteError": ExpectedClosingQuoteError},
         "disnake.ext.commands.view": {"StringView": StringView},
-        "pydantic": {"BaseModel": BaseModel, "parse_obj_as": parse_obj_as},
     }

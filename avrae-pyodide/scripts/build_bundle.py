@@ -8,7 +8,9 @@ It (1) imports the bridge against the checkout to discover exactly which modules
 (2) zips those avrae files + the pure-python deps + our shim/bridge files, and
 (3) includes upstream license/copyright notices from the checkout and installed distributions.
 Missing or empty notices abort the build before the existing bundle is opened.
-Needs: pip install d20==1.1.2 cachetools lark-parser pyyaml git+https://github.com/avrae/draconic@master
+Needs: pip install d20==1.1.2 cachetools lark-parser pyyaml git+https://github.com/avrae/draconic@master \
+         "pydantic>=1.10.26,<2" git+https://github.com/avrae/automation-common@v4.4.0
+Only the .py files of a dependency are bundled, so pydantic runs as plain Python there even where it is compiled here.
 """
 
 import csv
@@ -31,6 +33,10 @@ DEP_DISTRIBUTIONS = {
     "cachetools": "cachetools",
     "draconic": "draconic-interpreter",
     "yaml": "PyYAML",
+    # Avrae validates automation with these when it is imported (`!a import`, `!bestiary import`)
+    "pydantic": "pydantic",
+    "typing_extensions": "typing_extensions",
+    "automation_common": "avrae-automation-common",
 }
 PURE_DEPS = list(DEP_DISTRIBUTIONS)  # yaml: pure-python path, no C ext needed
 
@@ -44,7 +50,7 @@ files = sorted({m.__file__ for m in sys.modules.values() if getattr(m, "__file__
 pkgs = {}
 for name in sys.argv[3:]:
     mod = __import__(name)
-    pkgs[name] = list(mod.__path__)[0]
+    pkgs[name] = list(mod.__path__)[0] if hasattr(mod, "__path__") else mod.__file__  # a package, or one module
 print(json.dumps({"files": files, "pkgs": pkgs}))
 """
 
@@ -88,7 +94,7 @@ def distribution_notices(module, package_path):
             f"Missing distribution metadata for {module} ({dist_name})"
         ) from exc
     files = list(dist.files or [])
-    package_init = (Path(package_path) / "__init__.py").resolve()
+    package_init = (Path(package_path) / "__init__.py" if Path(package_path).is_dir() else Path(package_path)).resolve()
     if not any(Path(str(dist.locate_file(f))).resolve() == package_init for f in files):
         raise ValueError(
             f"{dist_name} metadata does not own imported package {package_path}"
@@ -228,6 +234,10 @@ def main():
             z.write(f, os.path.relpath(f, avrae_root))
             count += 1
         for name, path in info["pkgs"].items():
+            if os.path.isfile(path):  # a single module, such as typing_extensions.py
+                z.write(path, os.path.basename(path))
+                count += 1
+                continue
             for dirpath, dirs, files in os.walk(path):
                 dirs[:] = [d for d in dirs if d != "__pycache__"]
                 for fn in files:
