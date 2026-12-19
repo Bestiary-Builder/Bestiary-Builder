@@ -2,8 +2,6 @@
 import type { PdfOrientation, PdfPageSize } from "@zumer/snapdom-plugins/pdf";
 import type { Statblock } from "~/shared";
 import { useLocalStorage } from "@vueuse/core";
-import { snapdom } from "@zumer/snapdom";
-import { pdf } from "@zumer/snapdom-plugins/pdf";
 import { nextTick } from "vue";
 import { useRoute } from "vue-router";
 import { useTheme } from "vuetify";
@@ -48,6 +46,10 @@ const exportHomebrewery = async () => {
 	}
 };
 
+// snapdom fixes each element's height as measured on the page, so text that wraps a little differently in the
+// export spilled over the heading below it: let the heights follow the text instead
+const keepNaturalHeights = (prop: string) => prop === "height" || prop === "block-size";
+
 const exportToImage = async (type: "1x1" | "2x1" | "2x1 wide") => {
 	if (!data)
 		return;
@@ -62,7 +64,8 @@ const exportToImage = async (type: "1x1" | "2x1" | "2x1 wide") => {
 	el.style = `width: ${type === "2x1 wide" ? "1200" : "800"}px; column-count: ${type === "1x1" ? "1" : "2"};`;
 	el.classList.add("to-print");
 
-	const result = await snapdom(el, { scale: 2, quality: 1, backgroundColor: "#fff" });
+	const { snapdom } = await import("@zumer/snapdom");
+	const result = await snapdom(el, { scale: 2, quality: 1, backgroundColor: "#fff", excludeStyleProps: keepNaturalHeights });
 	await result.download({ format: "jpg", filename: `${data.description.name} from BestiaryBuilder (${type}).jpg` });
 
 	el.classList.remove("to-print");
@@ -107,8 +110,9 @@ const exportToPdf = async () => {
 		await nextFrame();
 		await nextFrame();
 
+		const [{ snapdom }, { pdf }] = await Promise.all([import("@zumer/snapdom"), import("@zumer/snapdom-plugins/pdf")]);
 		const target = pdfExportOptions.value.includeDescription ? outerEl : innerEl;
-		const options = { plugins: [pdf({ breakAvoid: true })], scale: 2, quality: 1, backgroundColor: "#fff", fast: false, embedFonts: true };
+		const options = { plugins: [pdf({ breakAvoid: true })], scale: 2, quality: 1, backgroundColor: "#fff", fast: false, embedFonts: true, excludeStyleProps: keepNaturalHeights };
 
 		// we run it twice, as the first one tends to have some issues
 		await snapdom(target, options);
