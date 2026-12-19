@@ -4,6 +4,7 @@ import { VueMonacoEditor } from "@guolao/vue-monaco-editor";
 import { useElementSize, watchDebounced } from "@vueuse/core";
 import { computed, shallowRef, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
+import { firstCharacterFix } from "@/utils/app/monacoOptions";
 import { useThemePersistence } from "@/utils/app/theme";
 
 interface Props {
@@ -396,6 +397,7 @@ watchDebounced(width, async () => {
 const $route = useRoute();
 
 const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
+	...firstCharacterFix,
 	selectionHighlight: false,
 	occurrencesHighlight: "off",
 

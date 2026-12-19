@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watc
 import { useRoute } from "vue-router";
 import { isSeq, parse, stringify } from "yaml";
 import VisualEditor from "@/components/VisualEditor/VisualEditor.vue";
+import { firstCharacterFix } from "@/utils/app/monacoOptions";
 import { useThemePersistence } from "@/utils/app/theme";
 import { useToast } from "@/utils/app/toast";
 import { tourState, useOnboardingTour } from "@/utils/app/useOnboardingTour.js";
@@ -211,7 +212,7 @@ const { monacoTheme } = useThemePersistence();
 		<section>
 			<VueMonacoEditor
 				v-model:value="automationString" :theme="monacoTheme"
-				:options="{ wordWrap: 'on', minimap: { enabled: false }, formatOnPaste: true, formatOnType: true, automaticLayout: true, scrollBeyondLastLine: false }"
+				:options="{ ...firstCharacterFix, wordWrap: 'on', minimap: { enabled: false }, formatOnPaste: true, formatOnType: true, automaticLayout: true, scrollBeyondLastLine: false }"
 				height="800px" language="yaml" @mount="handleMount"
 			/>
 

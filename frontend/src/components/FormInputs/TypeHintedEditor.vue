@@ -3,6 +3,7 @@ import type * as Monaco from "monaco-editor";
 import { VueMonacoEditor } from "@guolao/vue-monaco-editor";
 import { computed, ref, shallowRef } from "vue";
 import { useRoute } from "vue-router";
+import { firstCharacterFix } from "@/utils/app/monacoOptions";
 import { useThemePersistence } from "@/utils/app/theme";
 
 type Variant = "outlined" | "filled" | "underlined" | "solo" | "solo-filled" | "solo-inverted" | "plain";
@@ -63,6 +64,7 @@ const labelColor = computed(() => {
 const { monacoTheme } = useThemePersistence();
 
 const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
+	...firstCharacterFix,
 	minimap: { enabled: false },
 	lineNumbers: "off" as const,
 	glyphMargin: false,
