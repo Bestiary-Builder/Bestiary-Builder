@@ -49,6 +49,7 @@ export default defineConfig({
 		target: "esnext",
 		outDir: "../build/frontend",
 		emptyOutDir: true,
+		manifest: true, // the backend reads it to preload each page's files
 		rollupOptions: {
 			input: "index.html",
 		},

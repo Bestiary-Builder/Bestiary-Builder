@@ -11,6 +11,49 @@ import { log } from "./logger";
 // Middleware needs to be imported before frontend stuff
 import "@/utilities/middleware";
 
+interface ManifestChunk { file: string; css?: string[]; imports?: string[]; isEntry?: boolean }
+let manifestCache: { mtime: number; chunks: Record<string, ManifestChunk> } | null = null;
+
+/** Vite's build manifest, reread when the frontend is rebuilt. Null when there is none, as in development. */
+const getManifest = () => {
+	const manifestPath = path.join(process.env.frontendPath as string, ".vite", "manifest.json");
+	try {
+		const { mtimeMs } = fs.statSync(manifestPath);
+		if (manifestCache?.mtime !== mtimeMs)
+			manifestCache = { mtime: mtimeMs, chunks: JSON.parse(fs.readFileSync(manifestPath, "utf-8")) };
+		return manifestCache.chunks;
+	}
+	catch {
+		return null;
+	}
+};
+
+const collectChunks = (manifest: Record<string, ManifestChunk>, key: string, found = new Set<string>()) => {
+	if (manifest[key] && !found.has(key)) {
+		found.add(key);
+		for (const imported of manifest[key].imports ?? [])
+			collectChunks(manifest, imported, found);
+	}
+	return found;
+};
+
+/**
+ * Tags that start downloading the page's own files with the main script. Otherwise the browser only asks for them once
+ * that script has run, a round trip later.
+ */
+const getPreloadTags = (routeFile: string) => {
+	const manifest = getManifest();
+	if (!manifest)
+		return [];
+	const entry = Object.keys(manifest).find(key => manifest[key].isEntry);
+	const loaded = entry ? collectChunks(manifest, entry) : new Set<string>();
+	const chunks = [...collectChunks(manifest, `src/views/${routeFile}`)].filter(key => !loaded.has(key)).map(key => manifest[key]);
+	return [
+		...chunks.flatMap(chunk => chunk.css ?? []).map(file => `<link rel="preload" as="style" crossorigin href="/${file}">`),
+		...chunks.map(chunk => `<link rel="modulepreload" crossorigin href="/${chunk.file}">`)
+	];
+};
+
 export async function getFrontendHtml(route: routes.Route, req: Request) {
 	// Get information
 	let title = "Bestiary Builder";
@@ -108,7 +151,7 @@ export async function getFrontendHtml(route: routes.Route, req: Request) {
 	const filePath = path.join(process.env.frontendPath as string, "index.html");
 	html = fs.readFileSync(filePath, { encoding: "utf-8" });
 	// Return html with tags
-	return html.replace("<!-- meta tags -->", metatags.join("\n		"));
+	return html.replace("<!-- meta tags -->", [...metatags, ...getPreloadTags(route.file)].join("\n		"));
 }
 
 // Readiness must bypass static files and the general database-error middleware.
@@ -116,7 +159,8 @@ app.get("/api/health", createHealthHandler(() => getPrismaClient().$queryRaw`SEL
 
 // Static frontend files (before any middleware)
 log.info(`Reading frontend files from: \"${path.resolve(process.env.frontendPath as string)}\"`);
-app.use("/", express.static(path.resolve(process.env.frontendPath as string)));
+// not index.html, so that the home page also gets its tags from getFrontendHtml
+app.use("/", express.static(path.resolve(process.env.frontendPath as string), { index: false }));
 
 // Show error when no database is connected
 app.use(async (req, res, next) => {
