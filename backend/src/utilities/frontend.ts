@@ -159,6 +159,8 @@ app.get("/api/health", createHealthHandler(() => getPrismaClient().$queryRaw`SEL
 
 // Static frontend files (before any middleware)
 log.info(`Reading frontend files from: \"${path.resolve(process.env.frontendPath as string)}\"`);
+app.use("/assets", express.static(path.resolve(process.env.frontendPath as string, "assets"), { immutable: true, maxAge: "1y", index: false }));
+app.use("/assets", (req, res) => res.sendStatus(404));
 // not index.html, so that the home page also gets its tags from getFrontendHtml
 app.use("/", express.static(path.resolve(process.env.frontendPath as string), { index: false }));
 

@@ -29,13 +29,15 @@ for (const route of routes.routes) {
 		continue;
 	app.get(route.path, async (req, res) => {
 		const html = await getFrontendHtml(route, req);
+		res.setHeader("Cache-Control", "no-cache");
 		return res.send(html);
 	});
 }
 
 // Everything else is 404
 app.get(/.*/, async (req, res) => {
-	const html = await getFrontendHtml(routes.routes.find(r => r.path === "/notfound")!, req);
+	const html = await getFrontendHtml(routes.routes.find(r => r.path === "/:pathMatch(.*)*")!, req);
+	res.setHeader("Cache-Control", "no-cache");
 	return res.send(html);
 });
 
