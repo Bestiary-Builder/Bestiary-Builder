@@ -1,5 +1,5 @@
 import type { CollectionWithEditors } from "./collections";
-import type { AttackModel, Automation, AutomationCollection } from "~/shared";
+import type { AttackModel, Automation, AutomationCollection, AutomationMetaData } from "~/shared";
 import type { BestiaryStatus } from "~/shared/src/prisma-types";
 
 import { checkBadwords } from "@/utilities/badwords";
@@ -12,7 +12,7 @@ import { privateLog, publicLog } from "../external/discord";
 import { possibleUser, requireUser } from "../main/login";
 import { createCollectionService } from "./collections";
 
-export type AutomationCollectionWithEditors = AutomationCollection & CollectionWithEditors & { _count: { bookmarkedBy: number } };
+export type AutomationCollectionWithEditors = AutomationCollection & CollectionWithEditors & { _count: { bookmarkedBy: number }; automations: Automation[] };
 type AutomationCollectionForUser = AutomationCollectionWithEditors & { automations: Automation[]; orderedBy: { index: number }[] };
 
 export const automationCollections = createCollectionService<AutomationCollectionWithEditors, AutomationCollectionForUser>({
@@ -72,6 +72,14 @@ function validateAutomationCollectionData(data: AutomationCollectionData, automa
 			return "An automation collection must have a non default name.";
 	}
 }
+
+/** The activation type of the attack, or of its first attack if it has several, and Action if it has none. */
+const getActivationType = (automation: Automation["automation"]) =>
+	(Array.isArray(automation) ? automation[0] : automation)?.activation_type ?? 1;
+
+/** An automation without its automation data, which can be large: the list of a collection only needs the rest. */
+const toAutomationMetaData = ({ automation, consumables: _, ...metadata }: Automation): AutomationMetaData =>
+	({ ...metadata, activation_type: getActivationType(automation) });
 
 // Automation collections
 app.post("/api/automation-collection/add", requireUser, async (req, res) => {
@@ -140,7 +148,8 @@ app.get("/api/automation-collection/:id", possibleUser, async (req, res) => {
 			maxAge: 1000 * 60 * 15
 		});
 	}
-	return res.json({ ...authorization.collection, permissionLevel: authorization.permission });
+	const { automations, ...collection } = authorization.collection;
+	return res.json({ ...collection, automations: automations.map(toAutomationMetaData), permissionLevel: authorization.permission });
 });
 
 app.post("/api/automation-collection/:id/update", requireUser, async (req, res) => {
