@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { GlowTourAdvanceTrigger, GlowTourBackTrigger, GlowTourCancelTrigger, GlowTourContent, GlowTourFooter, GlowTourHeader, GlowTourOverlay, GlowTourPointer, GlowTourPopover, GlowTourRoot } from "@glowhop/vue-tour";
 import { useLocalStorage } from "@vueuse/core";
-import { computed, ref } from "vue";
-import { RouterView } from "vue-router";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { RouterView, useRouter } from "vue-router";
 import FeedbackForm from "./components/Global/FeedbackForm.vue";
 import ToastHost from "./components/Page/ToastHost.vue";
 import { useCustomThemeColors } from "./utils/app/customTheme.js";
 import { useThemePersistence } from "./utils/app/theme";
-import { useOnboardingTour } from "./utils/app/useOnboardingTour";
+import { requestedTour, tourState, useOnboardingTour } from "./utils/app/useOnboardingTour";
 import { useRecentPages } from "./utils/app/useRecentPages";
 import { latestChangelogVersion } from "./utils/constants";
 import { store } from "./utils/store";
@@ -40,7 +39,20 @@ useCustomThemeColors();
 
 const changeLogVersionLastViewed = useLocalStorage("changeLogVersionLastViewed", "");
 
-const { tour, startOnboardingWorkflow } = useOnboardingTour();
+const { startOnboardingWorkflow } = useOnboardingTour();
+const OnboardingTour = defineAsyncComponent(async () => import("./components/Global/OnboardingTour.vue"));
+const hasTour = ref(false);
+watch(requestedTour, (name) => {
+	if (name)
+		hasTour.value = true;
+});
+const $router = useRouter();
+watch(() => tourState.name === "welcome" && tourState.status, (status) => {
+	if (status === "starting")
+		drawer.value = true;
+	else if (status === "finished")
+		void $router.push("/changelog");
+});
 const dismissed = useLocalStorage("update3.0.0dismissed", false);
 </script>
 
@@ -106,7 +118,7 @@ const dismissed = useLocalStorage("update3.0.0dismissed", false);
 					/>
 					<v-list-item title="Help" value="help" to="/help" prepend-icon="mdi:frequently-asked-questions" />
 					<v-list-item
-						id="changelog-nav" title="Changelog" value="changelog" to="/changelog"
+						title="Changelog" value="changelog" to="/changelog"
 						prepend-icon="mdi:history"
 					>
 						<template v-if="changeLogVersionLastViewed !== latestChangelogVersion" #append>
@@ -151,7 +163,7 @@ const dismissed = useLocalStorage("update3.0.0dismissed", false);
 		</v-navigation-drawer>
 		<v-app-bar id="navbar" scroll-behavior="elevate" class="border-b" app elevation="3" height="64">
 			<template #prepend>
-				<v-app-bar-nav-icon id="toggle-drawer" v-model="drawer" @click="toggleDrawer" />
+				<v-app-bar-nav-icon v-model="drawer" @click="toggleDrawer" />
 			</template>
 			<div id="app-bar-actions" class="d-flex align-center" />
 			<template #append />
@@ -206,19 +218,7 @@ const dismissed = useLocalStorage("update3.0.0dismissed", false);
 
 		<FeedbackForm v-model="isFeedbackFormOpen" />
 		<ToastHost />
-		<GlowTourRoot :tour="tour">
-			<GlowTourOverlay />
-			<GlowTourPointer />
-			<GlowTourPopover>
-				<GlowTourHeader />
-				<GlowTourContent />
-				<GlowTourFooter>
-					<GlowTourCancelTrigger> End </GlowTourCancelTrigger>
-					<GlowTourBackTrigger> Previous </GlowTourBackTrigger>
-					<GlowTourAdvanceTrigger> Next </GlowTourAdvanceTrigger>
-				</GlowTourFooter>
-			</GlowTourPopover>
-		</GlowTourRoot>
+		<OnboardingTour v-if="hasTour" />
 	</v-app>
 </template>
 

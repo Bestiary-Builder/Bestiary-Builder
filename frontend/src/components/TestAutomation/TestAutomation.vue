@@ -102,7 +102,7 @@ const runAutomation = async () => {
 	<!-- the read-only automation page disables all inputs below it, but testing should still work there -->
 	<v-defaults-provider root>
 		<v-badge class="w-100" color="primary" content="experimental" location="top right" offset-x="60">
-			<v-sheet class="panel d-flex flex-column ga-4 pa-4 w-100" color="surface-light" rounded>
+			<v-sheet id="test-automation" class="panel d-flex flex-column ga-4 pa-4 w-100" color="surface-light" rounded>
 				<header>
 					<h2>Test {{ attack?.name || "automation" }}</h2>
 					<p class="text-medium-emphasis">

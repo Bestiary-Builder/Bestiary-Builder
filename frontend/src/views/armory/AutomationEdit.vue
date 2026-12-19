@@ -556,7 +556,7 @@ const importUtilRef = useTemplateRef("import-util");
 		/>
 
 		<v-card
-			title="Custom Counters" class="pa-4 d-flex flex-column"
+			title="Custom Counters" class="pa-4 d-flex flex-column mt-4"
 			subtitle="You can define Custom Counters for Avrae Characters here. Importing this action will import this Custom Counter too."
 			color="surface-light"
 		>

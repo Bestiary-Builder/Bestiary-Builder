@@ -3,7 +3,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import fileRoutes from "~pages";
 import { sendToLogin } from "@/utils/utils";
 
-import { routes as sharedRoutes } from "~/shared";
+import * as sharedRoutes from "~/shared/src/routes";
 import { useToast } from "./utils/app/toast";
 import { useRecentPages } from "./utils/app/useRecentPages";
 

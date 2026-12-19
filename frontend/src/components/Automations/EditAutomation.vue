@@ -9,7 +9,7 @@ import { isSeq, parse, stringify } from "yaml";
 import VisualEditor from "@/components/VisualEditor/VisualEditor.vue";
 import { useThemePersistence } from "@/utils/app/theme";
 import { useToast } from "@/utils/app/toast";
-import { useOnboardingTour } from "@/utils/app/useOnboardingTour.js";
+import { tourState, useOnboardingTour } from "@/utils/app/useOnboardingTour.js";
 import { normalizeIntExpressions } from "@/utils/normalizeIntExpressions";
 import { useFetch } from "@/utils/utils";
 import TestAutomation from "../TestAutomation/TestAutomation.vue";
@@ -184,16 +184,23 @@ const clear = () => {
 const dismissed = useLocalStorage("newAutomationEditorDismissed", false);
 const { startAutomationEditorWorkflow } = useOnboardingTour();
 
-const initialize = () => {
-	localStorage.setItem("automationDataStoredDuringWorkflow", JSON.stringify(visualEditorModel.value));
-	suppressNextModelSync = true;
-	visualEditorModel.value = { name: "Test attack", _v: 2, automation: [] };
-};
-
-const restore = () => {
-	suppressNextModelSync = true;
-	visualEditorModel.value = JSON.parse(localStorage.getItem("automationDataStoredDuringWorkflow") ?? "null");
-};
+let isShowingTourExample = false;
+watch(() => tourState.name === "editor" && [tourState.status, tourState.stepId] as const, (state) => {
+	if (!state)
+		return;
+	const [status, stepId] = state;
+	if (stepId === "editor-2" && !isShowingTourExample) {
+		isShowingTourExample = true;
+		localStorage.setItem("automationDataStoredDuringWorkflow", JSON.stringify(visualEditorModel.value));
+		suppressNextModelSync = true;
+		visualEditorModel.value = { name: "Test attack", _v: 2, automation: [] };
+	}
+	else if (["finished", "cancelled", "error", "disposed"].includes(status) && isShowingTourExample) {
+		isShowingTourExample = false;
+		suppressNextModelSync = true;
+		visualEditorModel.value = JSON.parse(localStorage.getItem("automationDataStoredDuringWorkflow") ?? "null");
+	}
+});
 
 const $route = useRoute();
 const { monacoTheme } = useThemePersistence();
@@ -245,13 +252,6 @@ const { monacoTheme } = useThemePersistence();
 
 	<div class="mt-4">
 		<TestAutomation :automation="modelValue" />
-	</div>
-
-	<!-- These buttons allow us to interface with our state from the onboarding workflow without having to globally manage the state.
-	These are clicked by the tour runner. -->
-	<div style="visibility: hidden;">
-		<button id="automation-workflow-initialize-data" @click="initialize" />
-		<button id="automation-workflow-end-data" @click="restore" />
 	</div>
 </template>
 
