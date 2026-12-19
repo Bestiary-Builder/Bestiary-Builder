@@ -13,6 +13,7 @@ const $route = useRoute();
 const {
 	collection,
 	items,
+	getAllItems,
 	isOwner,
 	isEditor,
 	getCollection,
@@ -34,14 +35,18 @@ onMounted(async () => {
 });
 
 async function exportCollection(asFile: boolean) {
+	// the collection only lists the automations, without their automation data
+	const automations = await getAllItems();
+	if (!automations)
+		return;
 	if (asFile) {
-		downloadFile(items.value || [], `${collection.value?.name} from Bestiary Builder`);
+		downloadFile(automations, `${collection.value?.name} from Bestiary Builder`);
 		void getUmami()?.track("Export automation collection to file view");
 	}
 	else {
 		await navigator.clipboard.writeText(
 			JSON.stringify(
-				items.value,
+				automations,
 				null,
 				2
 			)

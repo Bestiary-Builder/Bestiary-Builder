@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import type { AvraeCharacter } from "./utils";
-import type { AttackModel, AutomationConsumables } from "~/shared";
+import type { AttackModel, Automation, AutomationConsumables, Id } from "~/shared";
 import { ref } from "vue";
 import { getUmami } from "@/utils/app/analytics";
 import { useToast } from "@/utils/app/toast";
 import { sendToAvraeLogin, useFetch } from "@/utils/utils";
 import { buildCounterCopyCommand, getAvraeCharacters } from "./utils";
 
-const { automation, consumables = null, renderInputsOnly = false } = defineProps<{ automation: AttackModel | AttackModel[] | null; consumables?: AutomationConsumables | null; renderInputsOnly?: boolean }>();
+const { automation = null, consumables = null, automationId = null, renderInputsOnly = false } = defineProps<{
+	automation?: AttackModel | AttackModel[] | null;
+	consumables?: AutomationConsumables | null;
+	/** Fetches the automation and its consumables when it is imported, instead of passing them */
+	automationId?: Id | null;
+	renderInputsOnly?: boolean;
+}>();
 const { addToast, updateToast } = useToast();
 const AvraeToken = localStorage.getItem("AvraeToken");
 const isMenuOpen = ref(false);
@@ -31,18 +37,31 @@ const handleMenuOpen = async (isOpen: boolean) => {
 	}
 };
 
+/** The automation and its consumables, fetched first if only its id was given */
+const getAutomation = async (): Promise<Pick<Automation, "automation" | "consumables"> | null> => {
+	if (automation || !automationId)
+		return automation ? { automation, consumables } : null;
+	const { success, data, error } = await useFetch<Automation>(`/api/automation/${automationId}`);
+	if (!success) {
+		addToast(error, { color: "error" });
+		return null;
+	}
+	return data;
+};
+
 const confirmImport = async () => {
 	void getUmami()?.track("Import automation to Character");
 	if (!selectedCharacter.value) {
 		addToast("No character selected", { color: "error" });
 		return;
 	}
-	if (!automation) {
+	const data = await getAutomation();
+	if (!data?.automation) {
 		addToast("No automation set", { color: "error" });
 		return;
 	}
 	const toastId = addToast("Waiting on the Avrae API", { loading: true });
-	const body: { automationList: AttackModel[]; consumables: AutomationConsumables } = { automationList: toArray(automation), consumables: consumables || [] };
+	const body: { automationList: AttackModel[]; consumables: AutomationConsumables } = { automationList: toArray(data.automation), consumables: data.consumables || [] };
 	const { error } = await useFetch(`/api/character/${selectedCharacter.value}/attacks/add`, "POST", body);
 
 	if (error) {
@@ -55,12 +74,13 @@ const confirmImport = async () => {
 };
 
 const copyCommand = async () => {
-	if (!automation) {
+	const automationData = await getAutomation();
+	if (!automationData?.automation) {
 		addToast("No automation set", { color: "error" });
 		return;
 	}
 	const toastId = addToast("Waiting on the Avrae API", { loading: true });
-	const { data, error } = await useFetch<{ gvarId: string }>(`/api/character/makeattackgvar`, "POST", toArray(automation));
+	const { data, error } = await useFetch<{ gvarId: string }>(`/api/character/makeattackgvar`, "POST", toArray(automationData.automation));
 
 	if (error) {
 		updateToast(toastId, { text: error, color: "error" });
@@ -68,7 +88,7 @@ const copyCommand = async () => {
 	else if (data) {
 		updateToast(toastId, { color: "success", prependIcon: "mdi:check", text: "Copied Avrae Command to Clipboard!" });
 		const text = `!alias importactionfrombb multiline
-!a import {{get_gvar("${data.gvarId}")}}${buildCounterCopyCommand(consumables)}
+!a import {{get_gvar("${data.gvarId}")}}${buildCounterCopyCommand(automationData.consumables)}
 !alias delete importactionfrombb
 # NOW RUN \`!importactionfrombb\` to import your Action.`;
 		await navigator.clipboard.writeText(text);

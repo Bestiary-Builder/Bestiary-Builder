@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Automation, AutomationCollectionExtended, AutomationConsumable } from "~/shared";
+import type { Automation, AutomationCollectionResponse, AutomationConsumable } from "~/shared";
 import { onMounted, provide, ref, useTemplateRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import EditAutomation from "@/components/Automations/EditAutomation.vue";
@@ -17,7 +17,7 @@ import { displayTypeOptions, resetOnOptions } from "./utils";
 const $router = useRouter();
 const $route = useRoute();
 const data = ref<Automation>();
-const collection = ref<AutomationCollectionExtended | null>(null);
+const collection = ref<AutomationCollectionResponse | null>(null);
 
 const { addToast, removeToast } = useToast();
 const { trackVisit } = useRecentPages();
@@ -45,7 +45,7 @@ onMounted(async () => {
 const isOwner = ref(false);
 const isEditor = ref(false);
 const getCollection = async () => {
-	const { success, data: cData, error } = await useFetch<AutomationCollectionExtended>(`/api/automation-collection/${data.value?.collectionId}`);
+	const { success, data: cData, error } = await useFetch<AutomationCollectionResponse>(`/api/automation-collection/${data.value?.collectionId}`);
 	if (success) {
 		collection.value = cData;
 		isOwner.value = store.user?.id === collection.value.ownerId;

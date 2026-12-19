@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Automation, Bestiary } from "~/shared";
+import type { AutomationMetaData, Bestiary } from "~/shared";
 import { useLocalStorage } from "@vueuse/core";
 import MarkdownIt from "markdown-it";
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
@@ -10,9 +10,9 @@ import ImportToCharacter from "../Characters/ImportToCharacter.vue";
 
 const { collection, canEdit } = defineProps<{ collection: Bestiary; canEdit: boolean }>();
 const emit = defineEmits<{
-	(e: "deleteItem", id: Automation["id"]): void;
+	(e: "deleteItem", id: AutomationMetaData["id"]): void;
 }>();
-const model = defineModel<Automation[]>();
+const model = defineModel<AutomationMetaData[]>();
 // --- Grouping ---
 
 type SortMode = "Custom" | "Alphabetical" | "activation_type" | "tag";
@@ -29,7 +29,7 @@ const sortModeOptions: { title: string; value: SortMode }[] = [
 
 type FlatEntry
 	= | { type: "header"; key: string; label: string; groupKey: string; collapsed: boolean }
-		| { type: "item"; key: string; data: Automation };
+		| { type: "item"; key: string; data: AutomationMetaData };
 
 const collapsedGroups = ref(new Set<string>());
 
@@ -61,19 +61,9 @@ const flattenedItems = computed<FlatEntry[]>(() => {
 	}
 
 	const groupKeyProp = sortMode.value;
-	const getGroupRawValue = (item: Automation): unknown => {
-		if (groupKeyProp === "activation_type") {
-			const automation = item.automation;
-			if (Array.isArray(automation) && automation.length > 0) {
-				const firstAutomation = automation[0];
-				return firstAutomation?.activation_type ?? null;
-			}
-			return automation?.activation_type ?? null;
-		}
-		return item[groupKeyProp as keyof Automation];
-	};
+	const getGroupRawValue = (item: AutomationMetaData): unknown => item[groupKeyProp as keyof AutomationMetaData];
 
-	const groups = new Map<string, Automation[]>();
+	const groups = new Map<string, AutomationMetaData[]>();
 
 	for (const item of items) {
 		const groupKey = String(getGroupRawValue(item));
@@ -215,10 +205,7 @@ const md = new MarkdownIt({
 								<v-icon-btn v-else icon="mdi:eye" size="24" style="scale: 0.9;" />
 							</RouterLink>
 
-							<ImportToCharacter
-								:automation="item.data.automation"
-								:consumables="item.data.consumables"
-							/>
+							<ImportToCharacter :automation-id="item.data.id" />
 							<DropdownMenu v-if="canEdit">
 								<template #activator="{ props }">
 									<v-icon-btn text="Delete automation" icon="mdi:delete" v-bind="props" size="24" />

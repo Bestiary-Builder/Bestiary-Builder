@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type * as Monaco from "monaco-editor";
-import type { AttackModel, Automation, AutomationCollectionExtended, AutomationConsumable, FeatureEntity } from "~/shared";
+import type { AttackModel, Automation, AutomationCollectionResponse, AutomationConsumable, FeatureEntity } from "~/shared";
 import { loader } from "@guolao/vue-monaco-editor";
 import { useLocalStorage } from "@vueuse/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, useTemplateRef, watch } from "vue";
@@ -24,7 +24,7 @@ let hasImported = false;
 const $router = useRouter();
 const $route = useRoute();
 const data = ref<Automation>();
-const collection = ref<AutomationCollectionExtended | null>(null);
+const collection = ref<AutomationCollectionResponse | null>(null);
 
 const { addToast, updateToast, removeToast } = useToast();
 const { trackVisit } = useRecentPages();
@@ -56,7 +56,7 @@ const madeChanges = ref(false);
 const isOwner = ref(false);
 const isEditor = ref(false);
 const getCollection = async () => {
-	const { success, data: cData, error } = await useFetch<AutomationCollectionExtended>(`/api/automation-collection/${data.value?.collectionId}`);
+	const { success, data: cData, error } = await useFetch<AutomationCollectionResponse>(`/api/automation-collection/${data.value?.collectionId}`);
 	if (success) {
 		collection.value = cData;
 		isOwner.value = store.user?.id === collection.value.ownerId;
