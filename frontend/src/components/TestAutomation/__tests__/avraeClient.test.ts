@@ -23,7 +23,12 @@ let worker: TestWorker;
 beforeEach(() => {
 	vi.stubGlobal("location", { href: "https://example.test/editor" });
 	worker = new TestWorker();
-	vi.stubGlobal("Worker", vi.fn().mockImplementation(() => worker));
+	// Vitest 4+ calls the implementation with `new`, so it has to be a class rather than an arrow function
+	vi.stubGlobal("Worker", vi.fn(class {
+		constructor() {
+			return worker;
+		}
+	}));
 });
 
 afterEach(() => vi.unstubAllGlobals());
