@@ -4,6 +4,7 @@ import { app } from "@/utilities/constants";
 // Setup database connection
 import { startConnection } from "@/utilities/database";
 import { getFrontendHtml } from "@/utilities/frontend";
+import { createFrontendHandler } from "@/utilities/frontendHandler";
 import { log } from "@/utilities/logger";
 import { errorHandler } from "@/utilities/middleware";
 
@@ -27,19 +28,11 @@ app.get(/\/api\/.*/, (req, res) => res.status(404).json({ error: "Path not found
 for (const route of routes.routes) {
 	if (route.path.includes(".*"))
 		continue;
-	app.get(route.path, async (req, res) => {
-		const html = await getFrontendHtml(route, req);
-		res.setHeader("Cache-Control", "no-cache");
-		return res.send(html);
-	});
+	app.get(route.path, createFrontendHandler(route, getFrontendHtml));
 }
 
-// Everything else is 404
-app.get(/.*/, async (req, res) => {
-	const html = await getFrontendHtml(routes.routes.find(r => r.path === "/:pathMatch(.*)*")!, req);
-	res.setHeader("Cache-Control", "no-cache");
-	return res.send(html);
-});
+// Serve the Vue not-found page for unmatched frontend URLs.
+app.get(/.*/, createFrontendHandler(routes.routes.find(r => r.path === "/:pathMatch(.*)*")!, getFrontendHtml, "no-store"));
 
 app.use(errorHandler);
 
