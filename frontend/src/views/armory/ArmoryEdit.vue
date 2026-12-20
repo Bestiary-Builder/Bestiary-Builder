@@ -19,6 +19,7 @@ import { ACTION_TYPE_MAP } from "./utils";
 const {
 	collection,
 	items,
+	getAllItems,
 	editors,
 	isOwner,
 	isEditor,
@@ -48,14 +49,18 @@ onMounted(async () => {
 });
 
 async function exportCollection(asFile: boolean) {
+	// the collection only lists the automations, without their automation data
+	const automations = await getAllItems();
+	if (!automations)
+		return;
 	if (asFile) {
-		downloadFile(items.value || [], `${collection.value?.name} from Bestiary Builder`);
+		downloadFile(automations, `${collection.value?.name} from Bestiary Builder`);
 		void getUmami()?.track("Export automation collection to file edit");
 	}
 	else {
 		await navigator.clipboard.writeText(
 			JSON.stringify(
-				items.value,
+				automations,
 				null,
 				2
 			)

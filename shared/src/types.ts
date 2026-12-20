@@ -25,7 +25,13 @@ export type AutomationCollectionExtended = AutomationCollection & { automations:
 export type AutomationCollectionWithCount = AutomationCollection & { automationCount: number };
 export type BestiaryResponse = BestiaryFull & { permissionLevel: CollectionPermission };
 export type CreatureResponse = CreatureWithStats & { permissionLevel: CollectionPermission };
-export type AutomationCollectionResponse = AutomationCollectionExtended & { permissionLevel: CollectionPermission };
+/** An automation as its collection lists it: without the automation data itself, which is fetched on its own. */
+export type AutomationMetaData = Omit<Automation, "automation" | "consumables"> & {
+	/** Of the attack, or of its first attack if it has several. 1 (Action) if it has none. */
+	activation_type: number;
+};
+export type AutomationCollectionFull = Omit<AutomationCollectionExtended, "automations"> & { automations: AutomationMetaData[] };
+export type AutomationCollectionResponse = AutomationCollectionFull & { permissionLevel: CollectionPermission };
 
 export class GlobalStats {
 	constructor(public bestiaries: number, public creatures: number, public users: number) { }

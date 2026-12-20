@@ -1,5 +1,5 @@
 // types/collection.ts
-import type { Automation, AutomationCollectionResponse, BestiaryResponse, CreatureMetaData, CreatureWithStats, Id, User } from "~/shared";
+import type { Automation, AutomationCollectionResponse, AutomationMetaData, BestiaryResponse, CreatureMetaData, CreatureWithStats, Id, User } from "~/shared";
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -25,7 +25,7 @@ interface CollectionTypeMap {
 	};
 	automations: {
 		collection: AutomationCollectionResponse;
-		item: Automation;
+		item: AutomationMetaData;
 		itemFull: Automation;
 		itemRaw: Partial<Automation>;
 	};
