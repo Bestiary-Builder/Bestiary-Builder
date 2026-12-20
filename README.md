@@ -41,6 +41,7 @@ The backend environment variables are configured in `backend/.env`. Copy `backen
 | --- | --- | --- | --- |
 | `DATABASE_URL` | Yes | `postgresql://postgres:password@localhost:5432/bestiarybuilder?schema=public` | PostgreSQL connection URL. The template value matches the database provided by `docker compose`. |
 | `frontendPath` | No | `../build/frontend` | Path to the built frontend files. The backend loads the HTML template and Vite manifest at startup; restart it after rebuilding. Production requires both files. In development, the API can start without a frontend build. |
+| `FRONTEND_HTML_CACHE_TTL_SECONDS` | No | `3600` | How long generated entity-page HTML is cached per backend process. Use `0` to disable storing it. This only affects the HTML shell and its metatags, which may remain stale until expiration after edits or visibility changes. API data is not cached by this setting. |
 | `clientId` | Yes | — | Discord OAuth2 client ID used for authentication. |
 | `clientSecret` | Yes | — | Discord OAuth2 client secret. |
 | `JWTKEY` | Yes | `r4nd0m` | Secret used to sign JSON Web Tokens. Any string is sufficient for local development; use a strong, private value in production. |

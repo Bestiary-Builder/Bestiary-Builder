@@ -5,6 +5,7 @@ import express from "express";
 import { getAutomationCollectionMetaData, getAutomationMetaData, getBestiaryMetaData, getCreatureMetaData, getPrismaClient, isDatabaseConnected } from "@/utilities/database";
 import { routes } from "~/shared";
 import { app, isProduction } from "./constants";
+import { createDynamicHtmlCache } from "./dynamicHtmlCache";
 import { createHealthHandler } from "./health";
 import { log } from "./logger";
 
@@ -12,6 +13,18 @@ import { log } from "./logger";
 import "@/utilities/middleware";
 
 const frontendPath = path.resolve(process.env.frontendPath ?? "../build/frontend");
+const defaultHtmlCacheTtlSeconds = 3600;
+
+function getHtmlCacheTtlMs() {
+	const value = process.env.FRONTEND_HTML_CACHE_TTL_SECONDS;
+	if (value !== undefined) {
+		const seconds = Number(value);
+		if (value.trim() && seconds >= 0 && Number.isInteger(seconds) && Number.isSafeInteger(seconds * 1000))
+			return seconds * 1000;
+		log.log("warning", `Invalid FRONTEND_HTML_CACHE_TTL_SECONDS; using ${defaultHtmlCacheTtlSeconds} seconds.`);
+	}
+	return defaultHtmlCacheTtlSeconds * 1000;
+}
 
 interface ManifestChunk { file: string; css?: string[]; imports?: string[]; isEntry?: boolean }
 
@@ -71,64 +84,65 @@ function getDefaultMetadata(route: routes.Route) {
 	};
 }
 
-async function getPageMetadata(route: routes.Route, paramId: string | undefined) {
+async function getPageMetadata(route: routes.Route, paramId: string) {
 	let { title, description, image } = getDefaultMetadata(route);
-	if (paramId) {
-		if (route.path.startsWith("/bestiary/view") || route.path.startsWith("/bestiary/edit")) {
-			const bestiary = await getBestiaryMetaData(paramId);
-			if (bestiary) {
-				if (bestiary.status === "private") {
-					title = "Private bestiary | Bestiary Builder";
-					description = "A bestiary that is unavailable to anyone but its editors.";
-				}
-				else {
-					title = `${bestiary.name} | Bestiary Builder`;
-					description = `${bestiary.creatureCount} creature${bestiary.creatureCount !== 1 ? "s" : ""} created by ${bestiary.owner.username}.\n${bestiary.description?.length > 0 ? bestiary.description : "No description set."}`;
-					image = bestiary.image?.length > 0 ? bestiary.image : null;
-				}
-			}
+	if (route.path.startsWith("/bestiary/view") || route.path.startsWith("/bestiary/edit")) {
+		const bestiary = await getBestiaryMetaData(paramId);
+		if (!bestiary)
+			return null;
+		if (bestiary.status === "private") {
+			title = "Private bestiary | Bestiary Builder";
+			description = "A bestiary that is unavailable to anyone but its editors.";
 		}
-		else if (route.path.startsWith("/creature/view") || route.path.startsWith("/creature/edit")) {
-			const creature = await getCreatureMetaData(paramId);
-			if (creature) {
-				if (creature.bestiary.status === "private") {
-					title = "Private creature | Bestiary Builder";
-					description = "A creature that is unavailable to anyone but its editors.";
-				}
-				else {
-					title = `${creature.stats.description.name} | Bestiary Builder`;
-					description = `From bestiary ${creature.bestiary.name} created by ${creature.bestiary.owner.username}.\n${creature.stats.description.description?.length > 0 ? creature.stats.description.description : "No description set."}`;
-					image = creature.stats.description.image?.length > 0 ? creature.stats.description.image : null;
-				}
-			}
+		else {
+			title = `${bestiary.name} | Bestiary Builder`;
+			description = `${bestiary.creatureCount} creature${bestiary.creatureCount !== 1 ? "s" : ""} created by ${bestiary.owner.username}.\n${bestiary.description?.length > 0 ? bestiary.description : "No description set."}`;
+			image = bestiary.image?.length > 0 ? bestiary.image : null;
 		}
-		else if (route.path.startsWith("/armory/view") || route.path.startsWith("/armory/edit")) {
-			const armory = await getAutomationCollectionMetaData(paramId);
-			if (armory) {
-				if (armory.status === "private") {
-					title = "Private armory | Bestiary Builder";
-					description = "An armory that is unavailable to anyone but its editors.";
-				}
-				else {
-					title = `${armory.name} | Bestiary Builder`;
-					description = `${armory.automationCount} automation${armory.automationCount !== 1 ? "s" : ""} created by ${armory.owner.username}.\n${armory.description?.length > 0 ? armory.description : "No description set."}`;
-					image = armory.image?.length > 0 ? armory.image : null;
-				}
-			}
+	}
+	else if (route.path.startsWith("/creature/view") || route.path.startsWith("/creature/edit")) {
+		const creature = await getCreatureMetaData(paramId);
+		if (!creature)
+			return null;
+		if (creature.bestiary.status === "private") {
+			title = "Private creature | Bestiary Builder";
+			description = "A creature that is unavailable to anyone but its editors.";
 		}
-		else if (route.path.startsWith("/automation/view") || route.path.startsWith("/automation/edit")) {
-			const automation = await getAutomationMetaData(paramId);
-			if (automation) {
-				if (automation.collection.status === "private") {
-					title = "Private creature | Bestiary Builder";
-					description = "A creature that is unavailable to anyone but its editors.";
-				}
-				else {
-					title = `${automation.name} | Bestiary Builder`;
-					description = `From collection ${automation.collection.name} created by ${automation.collection.owner.username}.\n${automation.description?.length > 0 ? automation.description : "No description set."}`;
-				}
-			}
+		else {
+			title = `${creature.stats.description.name} | Bestiary Builder`;
+			description = `From bestiary ${creature.bestiary.name} created by ${creature.bestiary.owner.username}.\n${creature.stats.description.description?.length > 0 ? creature.stats.description.description : "No description set."}`;
+			image = creature.stats.description.image?.length > 0 ? creature.stats.description.image : null;
 		}
+	}
+	else if (route.path.startsWith("/armory/view") || route.path.startsWith("/armory/edit")) {
+		const armory = await getAutomationCollectionMetaData(paramId);
+		if (!armory)
+			return null;
+		if (armory.status === "private") {
+			title = "Private armory | Bestiary Builder";
+			description = "An armory that is unavailable to anyone but its editors.";
+		}
+		else {
+			title = `${armory.name} | Bestiary Builder`;
+			description = `${armory.automationCount} automation${armory.automationCount !== 1 ? "s" : ""} created by ${armory.owner.username}.\n${armory.description?.length > 0 ? armory.description : "No description set."}`;
+			image = armory.image?.length > 0 ? armory.image : null;
+		}
+	}
+	else if (route.path.startsWith("/automation/view") || route.path.startsWith("/automation/edit")) {
+		const automation = await getAutomationMetaData(paramId);
+		if (!automation)
+			return null;
+		if (automation.collection.status === "private") {
+			title = "Private creature | Bestiary Builder";
+			description = "A creature that is unavailable to anyone but its editors.";
+		}
+		else {
+			title = `${automation.name} | Bestiary Builder`;
+			description = `From collection ${automation.collection.name} created by ${automation.collection.owner.username}.\n${automation.description?.length > 0 ? automation.description : "No description set."}`;
+		}
+	}
+	else {
+		return null;
 	}
 	return { title, description, image };
 }
@@ -191,10 +205,23 @@ export function createFrontendRenderer(directory = frontendPath, production = is
 		}
 	}
 
+	const dynamicHtml = createDynamicHtmlCache(getHtmlCacheTtlMs());
 	return async (route: routes.Route, req: Request) => {
 		if (template === null)
 			return null;
-		return staticHtml.get(route.path) ?? renderHtml(template, route, preloads.get(route.file) ?? [], await getPageMetadata(route, req.params.id));
+		const cachedStatic = staticHtml.get(route.path);
+		if (cachedStatic !== undefined)
+			return cachedStatic;
+
+		const tags = preloads.get(route.file) ?? [];
+		const id = req.params.id;
+		if (!route.meta.dynamic || !id)
+			return renderHtml(template, route, tags);
+
+		return dynamicHtml(JSON.stringify([route.path, id]), async () => {
+			const metadata = await getPageMetadata(route, id);
+			return { html: renderHtml(template, route, tags, metadata ?? undefined), cacheable: metadata !== null };
+		});
 	};
 }
 
