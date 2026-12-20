@@ -199,9 +199,8 @@ export function createFrontendRenderer(directory = frontendPath, production = is
 
 	const staticHtml = new Map<string, string>();
 	if (template !== null) {
-		for (const route of routes.routes) {
-			if (!route.meta.dynamic)
-				staticHtml.set(route.path, renderHtml(template, route, preloads.get(route.file) ?? []));
+		for (const route of routes.routes.filter(r => !r.meta.dynamic)) {
+			staticHtml.set(route.path, renderHtml(template, route, preloads.get(route.file) ?? []));
 		}
 	}
 
