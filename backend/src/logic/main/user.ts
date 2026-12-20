@@ -24,6 +24,7 @@ app.get("/api/user", requireUser, async (req, res) => {
 	return res.json(user);
 });
 app.get("/api/user/:id", async (req, res) => {
+	res.setHeader("Cache-Control", "no-store");
 	const userData = (await getUser(req.params.id)) as User;
 	if (userData) {
 		const data = {
@@ -35,6 +36,7 @@ app.get("/api/user/:id", async (req, res) => {
 			supporter: userData.supporter
 		};
 		log.info(`Retrieved user with the id ${data.id}`);
+		res.setHeader("Cache-Control", "private, max-age=120");
 		return res.json(data);
 	}
 	else {

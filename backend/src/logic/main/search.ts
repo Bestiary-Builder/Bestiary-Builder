@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import type { AutomationCollectionWithCount, BestiaryWithCount, SearchOptions } from "~/shared";
+import type { AutomationCollectionWithCount, BestiaryWithCount, GlobalStats, SearchOptions } from "~/shared";
 import { app } from "@/utilities/constants";
 import { getGlobalStats, getPrismaClient } from "@/utilities/database";
 import { log } from "@/utilities/logger";
@@ -179,10 +179,29 @@ function validateSearchInput(input: SearchOptions, res: Response) {
 	return validateInput(input, validateSearch, res, "Search");
 }
 
-// Global stats
-app.get("/api/stats", async (req, res) => {
-	const stats = await getGlobalStats();
+const statsTtlMs = 5 * 60 * 1000;
+let cachedStats: { value: GlobalStats; expiresAt: number } | undefined;
+let pendingStats: Promise<GlobalStats | null> | undefined;
+
+async function getCachedGlobalStats() {
+	if (cachedStats && cachedStats.expiresAt > Date.now())
+		return cachedStats.value;
+
+	pendingStats ??= getGlobalStats().then((stats) => {
+		if (stats)
+			cachedStats = { value: stats, expiresAt: Date.now() + statsTtlMs };
+		return stats;
+	}).finally(() => {
+		pendingStats = undefined;
+	});
+	return pendingStats;
+}
+
+app.get("/api/stats", async (_req, res) => {
+	res.setHeader("Cache-Control", "no-store");
+	const stats = await getCachedGlobalStats();
 	if (!stats)
 		return res.status(500).json({ error: "Failed to retrieve stats." });
+	res.setHeader("Cache-Control", "public, max-age=60");
 	return res.json(stats);
 });
