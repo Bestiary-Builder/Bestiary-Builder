@@ -1,6 +1,4 @@
 import type { Component } from "vue";
-// monaco editor
-import { loader } from "@guolao/vue-monaco-editor";
 // Vue
 import { createApp } from "vue";
 import App from "@/App.vue";
@@ -17,12 +15,6 @@ import "@/assets/styles/main.less";
 import "./utils/app/analytics";
 
 export const app = createApp(App as Component<any>);
-
-loader.config({
-	paths: {
-		vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.54.0/min/vs"
-	},
-});
 
 app.use(router);
 app.use(vuetify);

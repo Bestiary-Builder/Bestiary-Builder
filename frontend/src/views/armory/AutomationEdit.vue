@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import type * as Monaco from "monaco-editor";
 import type { AttackModel, Automation, AutomationCollectionResponse, AutomationConsumable, FeatureEntity } from "~/shared";
-import { loader } from "@guolao/vue-monaco-editor";
 import { useLocalStorage } from "@vueuse/core";
-import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, provide, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, useTemplateRef, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useHotkey } from "vuetify";
 import { useRules } from "vuetify/labs/rules";
@@ -15,9 +13,10 @@ import Editor from "@/components/StatblockEditor/Editor.vue";
 import { getUmami } from "@/utils/app/analytics";
 import { useToast } from "@/utils/app/toast";
 import { useRecentPages } from "@/utils/app/useRecentPages";
+import { consumableCompletions } from "@/utils/codemirror/completions";
 import { store } from "@/utils/store";
 import { useFetch } from "@/utils/utils";
-import { consumableContextHints, globalLimits, parseDescIntoAutomation } from "~/shared";
+import { globalLimits, parseDescIntoAutomation } from "~/shared";
 import { displayTypeOptions, resetOnOptions } from "./utils";
 
 let hasImported = false;
@@ -363,44 +362,6 @@ const addConsumable = () => {
 
 const rules = useRules();
 
-// provide autocomplete for the automation consumable inputs. We use a different language (julia) to avoid namespace pollution as monaco state is global.
-let providerDisposable: Monaco.IDisposable | undefined;
-
-const registerProvider = (monaco: typeof Monaco) => {
-	providerDisposable = monaco.languages.registerCompletionItemProvider("julia", {
-		triggerCharacters: ["."],
-		provideCompletionItems: (model, position) => {
-			const word = model.getWordUntilPosition(position);
-			const range = {
-				startLineNumber: position.lineNumber,
-				endLineNumber: position.lineNumber,
-				startColumn: word.startColumn,
-				endColumn: word.endColumn,
-			};
-
-			const suggestions = consumableContextHints.map(v => ({
-				label: v.name,
-				kind: monaco.languages.CompletionItemKind.Variable,
-				detail: `${v.detail}`,
-				documentation: v.doc,
-				insertText: v.name,
-				range,
-			}));
-
-			return { suggestions };
-		},
-	});
-};
-
-onMounted(async () => {
-	const monaco = await loader.init();
-	registerProvider(monaco);
-});
-
-onBeforeUnmount(() => {
-	providerDisposable?.dispose();
-});
-
 const copySingleCounter = async (consumable: AutomationConsumable) => {
 	const output = buildCounterOutput(consumable);
 	await navigator.clipboard.writeText(output);
@@ -620,20 +581,20 @@ const importUtilRef = useTemplateRef("import-util");
 									/>
 								</v-col>
 								<v-col cols="6">
-									<TypeHintedEditor v-model="consumable.minv" language="julia" label="Minimum" />
+									<TypeHintedEditor v-model="consumable.minv" :completions="consumableCompletions" label="Minimum" />
 								</v-col>
 								<v-col cols="6">
-									<TypeHintedEditor v-model="consumable.maxv" language="julia" label="Maximum" />
+									<TypeHintedEditor v-model="consumable.maxv" :completions="consumableCompletions" label="Maximum" />
 								</v-col>
 
 								<v-col cols="6">
 									<TypeHintedEditor
-										v-model="consumable.reset_by" language="julia" label="Reset By"
+										v-model="consumable.reset_by" :completions="consumableCompletions" label="Reset By"
 										is-annotated-string
 									/>
 								</v-col>
 								<v-col cols="6">
-									<TypeHintedEditor v-model="consumable.reset_to" language="julia" label="Reset To" />
+									<TypeHintedEditor v-model="consumable.reset_to" :completions="consumableCompletions" label="Reset To" />
 								</v-col>
 								<v-col cols="6">
 									<v-number-input v-model="consumable.value" label="Initial Value" hide-details />

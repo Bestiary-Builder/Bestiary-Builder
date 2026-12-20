@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { Pair } from "yaml";
 import type { AttackModel, AutomationDocumentation } from "~/shared";
-import { VueMonacoEditor } from "@guolao/vue-monaco-editor";
 import { useLocalStorage, watchDebounced } from "@vueuse/core";
-import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { isSeq, parse, stringify } from "yaml";
+import CodeEditor from "@/components/FormInputs/CodeEditor.vue";
 import VisualEditor from "@/components/VisualEditor/VisualEditor.vue";
-import { firstCharacterFix } from "@/utils/app/monacoOptions";
-import { useThemePersistence } from "@/utils/app/theme";
 import { useToast } from "@/utils/app/toast";
 import { tourState, useOnboardingTour } from "@/utils/app/useOnboardingTour.js";
+import { codeGutter } from "@/utils/codemirror/setup";
+import { yamlCompletions } from "@/utils/codemirror/yamlCompletions";
 import { normalizeIntExpressions } from "@/utils/normalizeIntExpressions";
 import { useFetch } from "@/utils/utils";
 import TestAutomation from "../TestAutomation/TestAutomation.vue";
@@ -129,22 +129,11 @@ defineExpose({
 	yamlError,
 });
 
-// monaco
-const editorRef = shallowRef();
-const handleMount = (editor: any) => (editorRef.value = editor);
-
 // documentation-by-cursor-position
 const currentContext = ref("");
 const cursorPosition = ref(0);
 
-const cursorInterval = setInterval(() => {
-	if (!props.isVisualEditor)
-		cursorPosition.value = editorRef.value?.getModel()?.getOffsetAt(editorRef.value?.getPosition());
-}, 1000);
-
-onUnmounted(() => clearInterval(cursorInterval));
-
-watch(cursorPosition, () => getContext());
+watchDebounced(cursorPosition, () => getContext(), { debounce: 300 });
 
 const getContext = () => {
 	const textToTraverse = automationString.value;
@@ -204,16 +193,15 @@ watch(() => tourState.name === "editor" && [tourState.status, tourState.stepId] 
 });
 
 const $route = useRoute();
-const { monacoTheme } = useThemePersistence();
 </script>
 
 <template>
 	<div v-if="!isVisualEditor" class="editor pt-4">
 		<section>
-			<VueMonacoEditor
-				v-model:value="automationString" :theme="monacoTheme"
-				:options="{ ...firstCharacterFix, wordWrap: 'on', minimap: { enabled: false }, formatOnPaste: true, formatOnType: true, automaticLayout: true, scrollBeyondLastLine: false }"
-				height="800px" language="yaml" @mount="handleMount"
+			<CodeEditor
+				v-model="automationString" language="yaml" :height="800" class="yaml-editor"
+				:completions="yamlCompletions" :extensions="codeGutter"
+				@cursor="cursorPosition = $event"
 			/>
 
 			<small v-if="yamlError" style="color: rgb(var(--v-theme-error))">{{ yamlError }}</small>
@@ -259,6 +247,13 @@ const { monacoTheme } = useThemePersistence();
 <style scoped lang="less">
 a {
 	color: rgb(var(--v-theme-primary));
+}
+
+.yaml-editor {
+	font-family: Consolas, "Courier New", monospace;
+	font-size: 14px;
+	border-radius: 4px;
+	overflow: hidden;
 }
 
 section {
