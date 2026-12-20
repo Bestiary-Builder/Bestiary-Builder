@@ -1,5 +1,6 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { get } from "node:http";
 import express from "express";
 import { afterEach, expect, it } from "vitest";
 import { createFrontendHandler } from "../src/utilities/frontendHandler";
@@ -16,13 +17,13 @@ afterEach(async () => {
 	}
 });
 
-async function serveFrontend(dynamic: boolean, status = 200, cacheControl?: string) {
+async function serveFrontend(dynamic: boolean, status = 200, cacheControl?: string, html: string | null = "<html>Test</html>") {
 	const app = express();
 	const route = { path: "/", name: "Test", file: "Test.vue", meta: { navbar: false, loggedIn: false, dynamic } };
 	app.get(route.path, (_req, res, next) => {
 		res.status(status);
 		next();
-	}, createFrontendHandler(route, async () => "<html>Test</html>", cacheControl));
+	}, createFrontendHandler(route, async () => html, cacheControl));
 	await new Promise<void>((resolve) => {
 		server = app.listen(0, "127.0.0.1", resolve);
 	});
@@ -38,10 +39,15 @@ it("allows static frontend HTML to be stored and revalidated", async () => {
 	expect(etag).toBeTruthy();
 	await response.text();
 
-	// Fetch otherwise adds a request Cache-Control: no-cache to manual conditional requests.
-	const revalidated = await fetch(url, { cache: "force-cache", headers: { "If-None-Match": etag! } });
+	// Use a raw request so Fetch doesn't add request Cache-Control: no-cache.
+	const revalidated = await new Promise<{ status?: number; cacheControl?: string }>((resolve, reject) => {
+		get(url, { headers: { "If-None-Match": etag! } }, (response) => {
+			response.resume();
+			resolve({ status: response.statusCode, cacheControl: response.headers["cache-control"] });
+		}).on("error", reject);
+	});
 	expect(revalidated.status).toBe(304);
-	expect(revalidated.headers.get("Cache-Control")).toBe("public, no-cache");
+	expect(revalidated.cacheControl).toBe("public, no-cache");
 });
 
 it("allows dynamic frontend HTML to be stored only by private caches", async () => {
@@ -63,4 +69,11 @@ it("does not allow storing the frontend fallback shell", async () => {
 	expect(response.status).toBe(200);
 	expect(response.headers.get("Cache-Control")).toBe("no-store");
 	await response.text();
+});
+
+it("returns an uncacheable 503 when the frontend template is unavailable", async () => {
+	const response = await fetch(await serveFrontend(false, 200, undefined, null));
+	expect(response.status).toBe(503);
+	expect(response.headers.get("Cache-Control")).toBe("no-store");
+	expect(await response.text()).toBe("Frontend build is unavailable.");
 });

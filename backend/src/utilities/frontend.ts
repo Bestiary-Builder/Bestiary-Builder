@@ -4,32 +4,46 @@ import path from "node:path";
 import express from "express";
 import { getAutomationCollectionMetaData, getAutomationMetaData, getBestiaryMetaData, getCreatureMetaData, getPrismaClient, isDatabaseConnected } from "@/utilities/database";
 import { routes } from "~/shared";
-import { app } from "./constants";
+import { app, isProduction } from "./constants";
 import { createHealthHandler } from "./health";
 import { log } from "./logger";
 
 // Middleware needs to be imported before frontend stuff
 import "@/utilities/middleware";
 
-interface ManifestChunk { file: string; css?: string[]; imports?: string[]; isEntry?: boolean }
-let manifestCache: { mtime: number; chunks: Record<string, ManifestChunk> } | null = null;
+const frontendPath = path.resolve(process.env.frontendPath ?? "../build/frontend");
 
-/** Vite's build manifest, reread when the frontend is rebuilt. Null when there is none, as in development. */
-const getManifest = () => {
-	const manifestPath = path.join(process.env.frontendPath as string, ".vite", "manifest.json");
+interface ManifestChunk { file: string; css?: string[]; imports?: string[]; isEntry?: boolean }
+
+function readBuildFile(filePath: string, production: boolean) {
 	try {
-		const { mtimeMs } = fs.statSync(manifestPath);
-		if (manifestCache?.mtime !== mtimeMs)
-			manifestCache = { mtime: mtimeMs, chunks: JSON.parse(fs.readFileSync(manifestPath, "utf-8")) };
-		return manifestCache.chunks;
+		return fs.readFileSync(filePath, "utf-8");
 	}
-	catch {
+	catch (error) {
+		const message = `Could not read frontend build file ${filePath}: ${error}`;
+		if (production && (error as NodeJS.ErrnoException).code === "ENOENT")
+			throw new Error(message, { cause: error });
+		log.log("warning", message);
 		return null;
 	}
-};
+}
+
+function parseManifest(source: string) {
+	const manifest = JSON.parse(source) as Record<string, ManifestChunk>;
+	const isFileList = (value: unknown) => Array.isArray(value) && value.every(file => typeof file === "string");
+	if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || Object.values(manifest).some(chunk => (
+		!chunk || typeof chunk.file !== "string"
+		|| (chunk.css !== undefined && !isFileList(chunk.css))
+		|| (chunk.imports !== undefined && !isFileList(chunk.imports))
+		|| (chunk.isEntry !== undefined && typeof chunk.isEntry !== "boolean")
+	))) {
+		throw new Error("Invalid Vite manifest structure");
+	}
+	return manifest;
+}
 
 const collectChunks = (manifest: Record<string, ManifestChunk>, key: string, found = new Set<string>()) => {
-	if (manifest[key] && !found.has(key)) {
+	if (Object.hasOwn(manifest, key) && !found.has(key)) {
 		found.add(key);
 		for (const imported of manifest[key].imports ?? [])
 			collectChunks(manifest, imported, found);
@@ -41,12 +55,7 @@ const collectChunks = (manifest: Record<string, ManifestChunk>, key: string, fou
  * Tags that start downloading the page's own files with the main script. Otherwise the browser only asks for them once
  * that script has run, a round trip later.
  */
-const getPreloadTags = (routeFile: string) => {
-	const manifest = getManifest();
-	if (!manifest)
-		return [];
-	const entry = Object.keys(manifest).find(key => manifest[key].isEntry);
-	const loaded = entry ? collectChunks(manifest, entry) : new Set<string>();
+const getPreloadTags = (manifest: Record<string, ManifestChunk>, routeFile: string, loaded: Set<string>) => {
 	const chunks = [...collectChunks(manifest, `src/views/${routeFile}`)].filter(key => !loaded.has(key)).map(key => manifest[key]);
 	return [
 		...chunks.flatMap(chunk => chunk.css ?? []).map(file => `<link rel="preload" as="style" crossorigin href="/${file}">`),
@@ -54,15 +63,17 @@ const getPreloadTags = (routeFile: string) => {
 	];
 };
 
-export async function getFrontendHtml(route: routes.Route, req: Request) {
-	// Get information
-	let title = "Bestiary Builder";
-	if (route?.name)
-		title = `${route.name} | Bestiary Builder`;
-	let description = route?.meta?.description;
-	let image: string | null = null;
-	if (route?.meta?.dynamic && req.params.id) {
-		const paramId = req.params.id;
+function getDefaultMetadata(route: routes.Route) {
+	return {
+		title: route.name ? `${route.name} | Bestiary Builder` : "Bestiary Builder",
+		description: route.meta.description,
+		image: null as string | null,
+	};
+}
+
+async function getPageMetadata(route: routes.Route, paramId: string | undefined) {
+	let { title, description, image } = getDefaultMetadata(route);
+	if (paramId) {
 		if (route.path.startsWith("/bestiary/view") || route.path.startsWith("/bestiary/edit")) {
 			const bestiary = await getBestiaryMetaData(paramId);
 			if (bestiary) {
@@ -119,9 +130,13 @@ export async function getFrontendHtml(route: routes.Route, req: Request) {
 			}
 		}
 	}
-	// Sanitize title and description
-	title = title.replace(/"/g, "&quot;").trim();
-	description = description?.replace(/"/g, "&quot;").trim();
+	return { title, description, image };
+}
+
+function renderHtml(template: string, route: routes.Route, preloads: string[], metadata = getDefaultMetadata(route)) {
+	const title = metadata.title.replace(/"/g, "&quot;").trim();
+	const description = metadata.description?.replace(/"/g, "&quot;").trim();
+	const image = metadata.image;
 
 	// Create metatags
 	const metatags = [
@@ -146,23 +161,52 @@ export async function getFrontendHtml(route: routes.Route, req: Request) {
 			return `<meta ${tagDef.type}="${tagDef.name}" content="${tagDef.content}">`;
 		})
 	];
-	// Get index.html
-	let html = null;
-	const filePath = path.join(process.env.frontendPath as string, "index.html");
-	html = fs.readFileSync(filePath, { encoding: "utf-8" });
-	// Return html with tags
-	return html.replace("<!-- meta tags -->", [...metatags, ...getPreloadTags(route.file)].join("\n		"));
+	return template.replace("<!-- meta tags -->", () => [...metatags, ...preloads].join("\n		"));
+}
+
+export function createFrontendRenderer(directory = frontendPath, production = isProduction) {
+	const template = readBuildFile(path.join(directory, "index.html"), production);
+	const manifestPath = path.join(directory, ".vite", "manifest.json");
+	const manifestSource = readBuildFile(manifestPath, production);
+	const preloads = new Map<string, string[]>();
+	if (manifestSource !== null) {
+		try {
+			const manifest = parseManifest(manifestSource);
+			const entry = Object.keys(manifest).find(key => manifest[key].isEntry);
+			const loaded = entry ? collectChunks(manifest, entry) : new Set<string>();
+			for (const file of new Set(routes.routes.map(route => route.file)))
+				preloads.set(file, getPreloadTags(manifest, file, loaded));
+		}
+		catch (error) {
+			preloads.clear();
+			log.log("warning", `Could not use frontend manifest ${manifestPath}: ${error}`);
+		}
+	}
+
+	const staticHtml = new Map<string, string>();
+	if (template !== null) {
+		for (const route of routes.routes) {
+			if (!route.meta.dynamic)
+				staticHtml.set(route.path, renderHtml(template, route, preloads.get(route.file) ?? []));
+		}
+	}
+
+	return async (route: routes.Route, req: Request) => {
+		if (template === null)
+			return null;
+		return staticHtml.get(route.path) ?? renderHtml(template, route, preloads.get(route.file) ?? [], await getPageMetadata(route, req.params.id));
+	};
 }
 
 // Readiness must bypass static files and the general database-error middleware.
 app.get("/api/health", createHealthHandler(() => getPrismaClient().$queryRaw`SELECT 1`));
 
 // Static frontend files (before any middleware)
-log.info(`Reading frontend files from: \"${path.resolve(process.env.frontendPath as string)}\"`);
-app.use("/assets", express.static(path.resolve(process.env.frontendPath as string, "assets"), { immutable: true, maxAge: "1y", index: false }));
+log.info(`Reading frontend files from: "${frontendPath}"`);
+app.use("/assets", express.static(path.join(frontendPath, "assets"), { immutable: true, maxAge: "1y", index: false }));
 app.use("/assets", (req, res) => res.sendStatus(404));
-// not index.html, so that the home page also gets its tags from getFrontendHtml
-app.use("/", express.static(path.resolve(process.env.frontendPath as string), { index: false }));
+// Let the frontend renderer serve the home page instead of the raw index.
+app.use("/", express.static(frontendPath, { index: false }));
 
 // Show error when no database is connected
 app.use(async (req, res, next) => {

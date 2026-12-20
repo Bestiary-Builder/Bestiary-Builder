@@ -3,7 +3,7 @@ import http from "node:http";
 import { app } from "@/utilities/constants";
 // Setup database connection
 import { startConnection } from "@/utilities/database";
-import { getFrontendHtml } from "@/utilities/frontend";
+import { createFrontendRenderer } from "@/utilities/frontend";
 import { createFrontendHandler } from "@/utilities/frontendHandler";
 import { log } from "@/utilities/logger";
 import { errorHandler } from "@/utilities/middleware";
@@ -19,6 +19,7 @@ import "./logic";
 // Import badwords
 import "./utilities/badwords";
 
+const getFrontendHtml = createFrontendRenderer();
 void startConnection().then(startPatreonSync);
 
 // API 404
