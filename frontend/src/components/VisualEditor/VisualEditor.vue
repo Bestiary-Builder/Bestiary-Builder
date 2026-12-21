@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import type * as Monaco from "monaco-editor";
 import type { AttackModel, ButtonInteraction, Effect } from "~/shared";
-import { loader } from "@guolao/vue-monaco-editor";
 import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch } from "vue";
 import { useDisplay } from "vuetify";
+import { automationCompletions } from "@/utils/codemirror/completions";
 import { normalizeIntExpressions } from "@/utils/normalizeIntExpressions";
-import { AliasAPIClasses, AliasAPIInstances, automationContextHints } from "~/shared";
 import AutomationDocumentation from "../Automations/AutomationDocumentation.vue";
 import EffectAdder from "./EffectAdder.vue";
 import NodeHelper from "./NodeHelper.vue";
@@ -45,76 +43,9 @@ const currentNode = computed(() => {
 
 const showControls = ref(true);
 provide("showControls", showControls);
-
-let providerDisposable: Monaco.IDisposable | undefined;
-
-const registerProvider = (monaco: typeof Monaco) => {
-	providerDisposable = monaco.languages.registerCompletionItemProvider("python", {
-		triggerCharacters: ["."],
-		provideCompletionItems: (model, position) => {
-			const word = model.getWordUntilPosition(position);
-			const range = {
-				startLineNumber: position.lineNumber,
-				endLineNumber: position.lineNumber,
-				startColumn: word.startColumn,
-				endColumn: word.endColumn,
-			};
-
-			const textBeforeCursor = model.getValueInRange({
-				startLineNumber: position.lineNumber,
-				startColumn: 1,
-				endLineNumber: position.lineNumber,
-				endColumn: position.column,
-			});
-
-			const memberAccessMatch = textBeforeCursor.match(/([A-Z_]\w*(?:\.[A-Z_]\w*)*)\.\w*$/i);
-
-			if (memberAccessMatch) {
-				const [rootName, ...path] = memberAccessMatch[1].split(".");
-				let currentClassName: string | undefined = AliasAPIInstances[rootName];
-
-				for (const propName of path) {
-					const propDef: any = currentClassName && AliasAPIClasses[currentClassName]?.properties.find(p => p.name === propName);
-					currentClassName = propDef && AliasAPIClasses[propDef.type] ? propDef.type : undefined;
-				}
-
-				const classDef = currentClassName ? AliasAPIClasses[currentClassName] : undefined;
-				if (!classDef)
-					return { suggestions: [] };
-
-				const suggestions = classDef.properties.map(prop => ({
-					label: prop.name,
-					kind: monaco.languages.CompletionItemKind.Property,
-					detail: `${currentClassName}.${prop.name}: ${prop.type}`,
-					documentation: prop.doc,
-					insertText: prop.name,
-					range,
-				}));
-
-				return { suggestions };
-			}
-
-			const suggestions = automationContextHints.map(v => ({
-				label: v.name,
-				kind: monaco.languages.CompletionItemKind.Variable,
-				detail: `${v.detail}`,
-				documentation: v.doc,
-				insertText: v.name,
-				range,
-			}));
-
-			return { suggestions };
-		},
-	});
-};
-
-onMounted(async () => {
-	const monaco = await loader.init();
-	registerProvider(monaco);
-});
+provide("codeCompletions", automationCompletions);
 
 onBeforeUnmount(() => {
-	providerDisposable?.dispose();
 	observer?.disconnect();
 });
 

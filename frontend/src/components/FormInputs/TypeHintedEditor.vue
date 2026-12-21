@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type * as Monaco from "monaco-editor";
-import { VueMonacoEditor } from "@guolao/vue-monaco-editor";
-import { computed, ref, shallowRef } from "vue";
+import type { CompletionSource } from "@codemirror/autocomplete";
+import { computed, inject, ref, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
-import { firstCharacterFix } from "@/utils/app/monacoOptions";
-import { useThemePersistence } from "@/utils/app/theme";
+import { annotatedStringLint } from "@/utils/codemirror/annotatedStringLint";
+import CodeEditor from "./CodeEditor.vue";
 
 type Variant = "outlined" | "filled" | "underlined" | "solo" | "solo-filled" | "solo-inverted" | "plain";
 type Density = "default" | "comfortable" | "compact";
@@ -19,25 +18,27 @@ interface Props {
 	height?: number;
 	isCharacterContext?: boolean;
 	isAnnotatedString?: boolean;
-	language?: string;
+	/** Defaults to the completions the surrounding editor provides as "codeCompletions" */
+	completions?: CompletionSource;
 	placeholder?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
 	variant: "solo",
-	language: "python",
 	density: "default",
 	height: 40,
 	isCharacterContext: false,
 	isAnnotatedString: false,
-	disabled: false
 });
 const emit = defineEmits<{
 	"update:modelValue": [value: string];
 }>();
 const $route = useRoute();
 const isFocused = ref(false);
-const editorRef = shallowRef<Monaco.editor.IStandaloneCodeEditor>();
+const editor = useTemplateRef("editor");
+const providedCompletions = inject<CompletionSource | null>("codeCompletions", null);
+
+const isDisabled = computed(() => $route.path.startsWith("/automation/view") || $route.path.startsWith("/creature/view"));
 
 const code = computed<string>({
 	get: () => props.modelValue === undefined || props.modelValue === null ? "" : String(props.modelValue),
@@ -61,75 +62,15 @@ const labelColor = computed(() => {
 	return "rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity))";
 });
 
-const { monacoTheme } = useThemePersistence();
-
-const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
-	...firstCharacterFix,
-	minimap: { enabled: false },
-	lineNumbers: "off" as const,
-	glyphMargin: false,
-	folding: false,
-	lineDecorationsWidth: 0,
-	lineNumbersMinChars: 0,
-	overviewRulerLanes: 0,
-	hideCursorInOverviewRuler: true,
-	scrollBeyondLastLine: false,
-	scrollBeyondLastColumn: 0,
-	scrollbar: {
-		vertical: "hidden",
-		horizontal: "auto",
-		verticalScrollbarSize: 6,
-	},
-	renderLineHighlight: "none",
-	renderWhitespace: "none",
-	wordWrap: "off",
-	fontSize: 15,
-	fontFamily: "inherit",
-	automaticLayout: true,
-	fixedOverflowWidgets: true,
-	contextmenu: false,
-	quickSuggestions: true,
-	suggestOnTriggerCharacters: true,
-	padding: {
-		top: 24
-	},
-};
-
-const handleMount = (editor: Monaco.editor.IStandaloneCodeEditor) => {
-	editorRef.value = editor;
-
-	editor.onDidFocusEditorWidget(() => {
-		isFocused.value = true;
-		if (props.modelValue === undefined) {
-			emit("update:modelValue", "");
-		}
-	});
-
-	editor.onDidBlurEditorWidget(() => {
-		isFocused.value = false;
-	});
-
-	// eslint-disable-next-line unused-imports/no-unused-vars
-	let isFixing = false;
-	editor.onDidChangeModelContent(() => {
-		const model = editor.getModel();
-		if (!model)
-			return;
-		if (model.getLineCount() > 1) {
-			isFixing = true;
-			const flattened = model.getValue().replace(/\r?\n/g, " ");
-			const pos = editor.getPosition();
-			model.setValue(flattened);
-			if (pos) {
-				editor.setPosition({ lineNumber: 1, column: Math.min(pos.column, model.getLineMaxColumn(1)) });
-			}
-			isFixing = false;
-		}
-	});
+const onFocus = () => {
+	isFocused.value = true;
+	if (props.modelValue === undefined)
+		emit("update:modelValue", "");
 };
 
 const focusEditor = () => {
-	editorRef.value?.focus();
+	if (!editor.value?.view?.hasFocus)
+		editor.value?.focus();
 };
 </script>
 
@@ -138,7 +79,7 @@ const focusEditor = () => {
 		<v-field
 			:variant="variant" :density="density" :color="color" :label="usesCustomLabel ? undefined : label"
 			:error="error"
-			:disabled="$route.path.startsWith('/automation/view') || $route.path.startsWith('/creature/view')"
+			:disabled="isDisabled"
 			:dirty="isDirty" :focused="isFocused" :active="isFocused" class="code-field"
 			:append-inner-icon="isAnnotatedString ? 'tabler:braces' : 'tabler:braces-off'" @click="focusEditor"
 		>
@@ -151,9 +92,11 @@ const focusEditor = () => {
 					{{ label }}
 				</label>
 				<div v-bind="fieldSlotProps" class="code-field__editor" :style="{ height: `${height}px` }">
-					<VueMonacoEditor
-						v-model:value="code" :language :theme="monacoTheme" :options="editorOptions"
-						@mount="handleMount"
+					<CodeEditor
+						ref="editor" v-model="code" single-line :read-only="isDisabled"
+						:completions="completions ?? providedCompletions" :placeholder
+						:extensions="isAnnotatedString ? [annotatedStringLint] : []"
+						@focus="onFocus" @blur="isFocused = false"
 					/>
 				</div>
 			</template>
@@ -185,6 +128,12 @@ const focusEditor = () => {
 
 .code-field__editor {
 	width: 100%;
+	min-width: 0;
+}
+
+.code-field__editor > .code-editor {
+	flex: 1;
+	min-width: 0;
 }
 
 .code-field__label {
@@ -213,26 +162,27 @@ const focusEditor = () => {
 	transform: translateY(0) scale(0.75);
 }
 
-/* Let VField's own surface color show through instead of Monaco's. */
-.code-field :deep(.monaco-editor),
-.code-field :deep(.monaco-editor .margin),
-.code-field :deep(.monaco-editor-background) {
-	background-color: transparent !important;
+.code-field__editor :deep(.cm-editor) {
+	height: 100%;
+	font-size: 15px;
 }
 
-.code-field :deep(.monaco-editor .overflow-guard) {
-	border-radius: inherit;
+.code-field__editor :deep(.cm-scroller) {
+	overflow: auto hidden;
+	scrollbar-width: thin;
 }
 
-.code-field :deep(.monaco-editor.focused) {
-	outline: none !important;
+.code-field__editor :deep(.cm-content) {
+	/* lines the text up with the other fields' values, under the floating label */
+	padding: 24px 0 4px;
 }
 
-.code-field :deep(.monaco-editor .suggest-widget) {
-	z-index: 3000 !important;
+.code-field__editor :deep(.cm-lintRange-warning) {
+	/* the default wavy line sits below the field's short line box */
+	background-position: left bottom 2px;
 }
 
-.code-field :deep(.monaco-editor .overflowingContentWidgets) {
-	z-index: 3000 !important;
+.code-field__editor :deep(.cm-line) {
+	padding: 0;
 }
 </style>

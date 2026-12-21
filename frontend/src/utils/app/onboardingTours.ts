@@ -66,7 +66,7 @@ const createWorkflow = {
 		.step({ id: "editor-7", target: "#attack1", content: "Press an item in the tree to modify it.", title: "Let's open the Attack Options", behavior: { allowInteraction: true }, controls: { advance: { state: "disabled" } } })
 		.onTargetEvent("click", async (_event, context) => context.advance())
 		.step({ id: "editor-8", target: "#effect-editor", content: "All the options for the current Effect will appear here.", title: "You can now edit the Effect Options Here" })
-		.step({ id: "editor-9", target: ".code-field.v-field .monaco-editor", content: "Change it from 4 to `dexterityMod + proficiencyBonus`.", title: "Let's change the attack Bonus!", behavior: { allowInteraction: true }, overlay: { opacity: 0.4, padding: 50 }, popover: { placementTryOrder: ["top", "left", "right", "bottom"] } })
+		.step({ id: "editor-9", target: ".code-field.v-field .cm-editor", content: "Change it from 4 to `dexterityMod + proficiencyBonus`.", title: "Let's change the attack Bonus!", behavior: { allowInteraction: true }, overlay: { opacity: 0.4, padding: 50 }, popover: { placementTryOrder: ["top", "left", "right", "bottom"] } })
 		.step({ id: "editor-10", target: "#effect-editor", content: "Did you see that? The editor automatically gives you hints for variables and cvars!", title: "Great! Let's go over some other features now." })
 		.step({ id: "editor-11", target: "#showDocumentation", content: "You can see the documentation of every automation effect here. Let's now see some other features", title: "Show Documentation" })
 		.step({ id: "editor-12", target: ".right-buttons", content: "Here are buttons for several different powerful features. Let's go over them.", title: "Additional Options" })

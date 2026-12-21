@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import type * as Monaco from "monaco-editor";
 import type { AutomationDocumentation } from "~/shared";
-import { VueMonacoEditor } from "@guolao/vue-monaco-editor";
 import { computed, onMounted, ref, watch } from "vue";
-import { useThemePersistence } from "@/utils/app/theme";
 import { useFetch } from "@/utils/utils";
+import CodeEditor from "../FormInputs/CodeEditor.vue";
 import Markdown from "../Global/Markdown.vue";
 
 // Documentation helpers
@@ -27,20 +25,6 @@ const currentDocu = computed(() => {
 		return;
 	return docu.value[internalValue.value];
 });
-
-const { monacoTheme } = useThemePersistence();
-
-const editorOptions: Monaco.editor.IStandaloneEditorConstructionOptions = {
-	wordWrap: "on",
-	minimap: { enabled: false },
-	automaticLayout: true,
-	readOnly: true,
-	scrollBeyondLastLine: false,
-	quickSuggestions: false,
-	suggestOnTriggerCharacters: false,
-	parameterHints: { enabled: false },
-	hover: { enabled: "off" },
-};
 
 const options = [
 	{ title: "Target", value: "target" },
@@ -77,10 +61,10 @@ const options = [
 					:href="`https://avrae.readthedocs.io/en/stable/automation_ref.html#${currentDocu.url}`"
 					target="_blank"
 				>here</a>.
-				<VueMonacoEditor
+				<CodeEditor
 					v-if="currentDocu?.ts"
-					:value="`// Values denoted with an ? are optional.\ninterface ${currentDocu.class} ${currentDocu.ts}`"
-					:theme="monacoTheme" :options="editorOptions" language="typescript" height="200px" class="mt-4"
+					:model-value="`// Values denoted with an ? are optional.\ninterface ${currentDocu.class} ${currentDocu.ts}`"
+					language="typescript" read-only class="mt-4 type-definition"
 				/>
 			</div>
 			<div v-if="currentDocu?.opt">
@@ -113,6 +97,11 @@ const options = [
 	gap: 1rem;
 	display: flex;
 	flex-direction: column;
+}
+
+.type-definition {
+	font-family: Consolas, "Courier New", monospace;
+	font-size: 14px;
 }
 
 .docs a {
