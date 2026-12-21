@@ -121,7 +121,11 @@ const apply = () => {
 
 <template>
 	<v-dialog v-model="isOpen" max-width="720" scrollable>
-		<v-card title="CR Calculator">
+		<v-card>
+			<template #title>
+				CR Calculator
+				<v-chip text="Experimental" color="primary" size="small" variant="flat" class="ml-2" />
+			</template>
 			<template #append>
 				<v-icon-btn icon="mdi:close" title="Close" @click="isOpen = false" />
 			</template>
