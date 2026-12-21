@@ -19,8 +19,9 @@ import { capitalizeFirstLetter, globalLimits, parseDescIntoAutomation } from "~/
 
 const $router = useRouter();
 const $route = useRoute();
-const type = $route.params.type as keyof Features;
-const aid = $route.params.aid as any;
+// where the feature is on the creature. Moving it to another type changes these
+const type = ref($route.params.type as keyof Features);
+const aid = ref(Number($route.params.aid));
 const data = ref<Statblock>();
 const rawInfo = ref<CreatureResponse | null>(null);
 provide(testCasterKey, computed(() => data.value ? { type: "creature", id: $route.params.id.toString(), statblock: data.value } : null));
@@ -86,9 +87,10 @@ const unwatch = watch(() => data.value, () => {
 	unwatch();
 }, { deep: true });
 
-watch(() => data.value?.features[type][aid].name, () => {
-	document.title = `${data.value?.features[type][aid].name} | Bestiary Builder`;
-}, { immediate: true });
+const setTitle = () => {
+	document.title = `${data.value?.features[type.value][aid.value].name} | Bestiary Builder`;
+};
+watch(() => data.value?.features[type.value][aid.value].name, setTitle, { immediate: true });
 
 onBeforeRouteUpdate(() => {
 	if (madeChanges.value && (isOwner.value || isEditor.value)) {
@@ -213,7 +215,7 @@ const loadFeature = async (feature: FeatureEntity) => {
 	feature.description = feature.description.replaceAll("$NAMECAPITALNOUN$", `${data.value.description.isProperNoun ? "" : "The "}${data.value.description.isProperNoun ? data.value.description.name : data.value.description.name.toLowerCase()}`);
 	feature.description = feature.description.replaceAll("$NAMELOWERNOUN$", `${data.value.description.isProperNoun ? "" : "the "}${data.value.description.isProperNoun ? data.value.description.name : data.value.description.name.toLowerCase()}`);
 
-	data.value.features[type][aid] = feature;
+	data.value.features[type.value][aid.value] = feature;
 
 	EditAutomationRef.value?.resetVisualEditorState();
 	addToast(`Successfully loaded ${feature.name}!`);
@@ -224,11 +226,11 @@ const generateAutomation = async () => {
 	if (!data.value)
 		return;
 
-	const activationType = activation_type[type] ?? 0;
-	const result = parseDescIntoAutomation(data.value.features[type][aid].description, data.value.features[type][aid].name, activationType)[0];
+	const activationType = activation_type[type.value] ?? 0;
+	const result = parseDescIntoAutomation(data.value.features[type.value][aid.value].description, data.value.features[type.value][aid.value].name, activationType)[0];
 	if (result) {
 		try {
-			data.value.features[type][aid].automation = result;
+			data.value.features[type.value][aid.value].automation = result;
 			addToast("Generated automation!", { color: "success" });
 		}
 		catch {
@@ -242,33 +244,33 @@ const generateAutomation = async () => {
 
 // Description parity helpers
 const updateFeatureDescFromAutomationDesc = () => {
-	const auto = data.value?.features[type][aid].automation;
+	const auto = data.value?.features[type.value][aid.value].automation;
 	if (!auto || Array.isArray(auto))
 		return;
 	for (let i = (auto.automation || []).length - 1; i >= 0; i--) {
 		const field = auto.automation[i];
 		if (field.type === "text" && data.value) {
-			data.value.features[type][aid].description = field.text as string;
+			data.value.features[type.value][aid.value].description = field.text as string;
 			return;
 		}
 	}
 };
 
 const updateAutomationDescFromFeatureDesc = () => {
-	const auto = data.value?.features[type][aid].automation;
+	const auto = data.value?.features[type.value][aid.value].automation;
 	if (!auto || Array.isArray(auto))
 		return;
 	for (let i = (auto.automation || []).length - 1; i >= 0; i--) {
 		const field = auto.automation[i];
 		if (field.type === "text") {
-			field.text = data.value?.features[type][aid].description ?? "";
+			field.text = data.value?.features[type.value][aid.value].description ?? "";
 			return;
 		}
 	}
 };
 
 const getAutomationDescription = (): string | boolean => {
-	const auto = data.value?.features[type][aid].automation;
+	const auto = data.value?.features[type.value][aid.value].automation;
 	if (!auto || Array.isArray(auto) || !auto.automation || auto.automation.length === 0)
 		return false;
 	for (let i = auto.automation.length - 1; i >= 0; i--) {
@@ -283,9 +285,9 @@ const getAutomationDescription = (): string | boolean => {
 const showDescriptionButtons = computed(() => {
 	if (!data.value)
 		return;
-	const desc = data.value.features[type][aid].description;
+	const desc = data.value.features[type.value][aid.value].description;
 	const autoDesc = getAutomationDescription();
-	if (Array.isArray(data.value.features[type][aid].automation) || !desc || !autoDesc)
+	if (Array.isArray(data.value.features[type.value][aid.value].automation) || !desc || !autoDesc)
 		return false;
 	if (desc !== autoDesc)
 		return true;
@@ -344,7 +346,7 @@ const onSelect = (value: [string, number] | typeof CREATE_NEW | null) => {
 		return;
 	if (value === CREATE_NEW) {
 		newAction.name = "";
-		newAction.type = type;
+		newAction.type = type.value;
 		createDialog.value = true;
 		return;
 	}
@@ -374,17 +376,59 @@ const createOptions: Array<{ name: string; value: keyof Features }> = [
 	{ name: "Regional Effect", value: "regional" },
 ];
 
+// moving to another type
+const isMoving = ref(false);
+
+const relocateFeature = (features: Features, newType: keyof Features, index: number) => {
+	const [feature] = features[type.value].splice(aid.value, 1);
+	features[newType].splice(index, 0, feature);
+	type.value = newType;
+	aid.value = index;
+};
+
+const moveFeature = async (newType: keyof Features) => {
+	if (!data.value || isMoving.value || newType === type.value)
+		return;
+	if (!isVisualEditor.value && EditAutomationRef.value?.yamlError) {
+		addToast("Fix the error in the automation YAML before changing the type.", { color: "error" });
+		return;
+	}
+
+	const { features } = data.value;
+	const [oldType, oldIndex] = [type.value, aid.value];
+	const { automation } = features[oldType][oldIndex];
+	// automation with the old type's own action type follows along, a different one was chosen on purpose
+	const matchingAttacks = [automation].flat().filter(attack => attack?.activation_type === activation_type[oldType]) as AttackModel[];
+	const setActivationType = (newValue: keyof Features) => matchingAttacks.forEach(attack => attack.activation_type = activation_type[newValue]);
+
+	isMoving.value = true;
+	relocateFeature(features, newType, features[newType].length);
+	setActivationType(newType);
+
+	// the page's URL holds the type, so the move has to be saved to survive a refresh
+	if (await saveStatblock2(false)) {
+		await $router.replace(`/creature/edit/${rawInfo.value?.id}/${type.value}/${aid.value}`);
+		setTitle();
+		addToast(`Moved to ${createOptions.find(option => option.value === newType)?.name}!`, { color: "success" });
+	}
+	else {
+		relocateFeature(features, oldType, oldIndex);
+		setActivationType(oldType);
+	}
+	isMoving.value = false;
+};
+
 // Parity settings between feature and automation
 const parityOptions = useLocalStorage("featureEditParityOptionsForCreatures", {
 	updateName: true,
 	updateDescription: true,
 });
 
-watch(() => data.value?.features[type][aid].name, (newName) => {
+watch(() => data.value?.features[type.value][aid.value].name, (newName) => {
 	if (!hasImported)
 		return;
 	if (isVisualEditor.value && parityOptions.value.updateName) {
-		const automation = data.value?.features[type][aid].automation as AttackModel | AttackModel[] | null;
+		const automation = data.value?.features[type.value][aid.value].automation as AttackModel | AttackModel[] | null;
 		if (!automation)
 			return;
 		if (Array.isArray(automation))
@@ -394,11 +438,11 @@ watch(() => data.value?.features[type][aid].name, (newName) => {
 	}
 });
 
-watch(() => data.value?.features[type][aid].description, (newDesc) => {
+watch(() => data.value?.features[type.value][aid.value].description, (newDesc) => {
 	if (!hasImported)
 		return;
 	if (isVisualEditor.value && parityOptions.value.updateDescription) {
-		const automation = data.value?.features[type][aid].automation as AttackModel | AttackModel[] | null;
+		const automation = data.value?.features[type.value][aid.value].automation as AttackModel | AttackModel[] | null;
 		if (!automation)
 			return;
 		let auto = automation;
@@ -419,13 +463,13 @@ watch(() => data.value?.features[type][aid].description, (newDesc) => {
 const setName = (newName: string) => {
 	if (!data.value || newName === null)
 		return;
-	data.value.features[type][aid].name = newName;
+	data.value.features[type.value][aid.value].name = newName;
 };
 
 const setDesc = (newDesc: string) => {
 	if (!data.value || newDesc === null)
 		return;
-	data.value.features[type][aid].description = newDesc;
+	data.value.features[type.value][aid.value].description = newDesc;
 };
 
 provide("setActionName", setName);
@@ -433,6 +477,7 @@ provide("setActionDescription", setDesc);
 
 const rules = useRules();
 const importUtilRef = useTemplateRef("import-util");
+const nameFieldRef = useTemplateRef("name-field");
 </script>
 
 <template>
@@ -450,7 +495,7 @@ const importUtilRef = useTemplateRef("import-util");
 			},
 			{
 				path: '',
-				text: data?.features[$route.params.type as keyof Features][$route.params.aid as any].name.substring(0, store.isMobile ? 30 : Infinity) || 'Action',
+				text: data?.features[type][aid].name.substring(0, store.isMobile ? 30 : Infinity) || 'Action',
 				isCurrent: true
 			}
 		]"
@@ -487,12 +532,27 @@ const importUtilRef = useTemplateRef("import-util");
 			<v-row>
 				<v-col cols="4">
 					<v-text-field
-						v-model="data.features[type][aid].name" type="text" label="Feature name"
+						ref="name-field" v-model="data.features[type][aid].name" type="text" label="Feature name"
 						:rules="[rules.required(), rules.minLength(globalLimits.nameMin), rules.maxLength(globalLimits.nameLength)]"
 						hide-details
 					>
-						<template v-if="isVisualEditor" #append-inner>
-							<v-menu :close-on-content-click="false" location="bottom end">
+						<template #append-inner>
+							<v-menu :target="nameFieldRef?.$el" location="bottom" scrim>
+								<template #activator="{ props }">
+									<v-icon-btn
+										v-bind="props" icon="mdi:swap-horizontal" :loading="isMoving"
+										title="Move to another type"
+									/>
+								</template>
+								<v-list density="compact">
+									<v-list-subheader>Move to</v-list-subheader>
+									<v-list-item
+										v-for="option in createOptions" :key="option.value" :title="option.name"
+										:active="option.value === type" @click="moveFeature(option.value)"
+									/>
+								</v-list>
+							</v-menu>
+							<v-menu v-if="isVisualEditor" :close-on-content-click="false" location="bottom end">
 								<template #activator="{ props }">
 									<v-icon-btn
 										v-bind="props"

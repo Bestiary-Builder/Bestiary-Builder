@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Statblock } from "~/shared";
+import { defineAsyncComponent, ref } from "vue";
 import { useRules } from "vuetify/labs/rules";
 import { alignments, creatureTypes, sizes } from "@/utils/constants";
 import { getXPbyCR, globalLimits } from "~/shared";
@@ -9,9 +10,17 @@ import Editor from "./Editor.vue";
 
 const { data } = defineProps<{ data: Statblock }>();
 
+const CRCalculator = defineAsyncComponent(async () => import("./CRCalculator.vue"));
+const isCalculatorOpen = ref(false);
+
 const updatePbAndXp = () => {
 	data.core.proficiencyBonus = Math.max(2, Math.min(9, Math.floor((data.description.cr + 3) / 4)) + 1);
 	data.description.xp = getXPbyCR(data.description.cr);
+};
+
+const applyCr = (cr: number) => {
+	data.description.cr = cr;
+	updatePbAndXp();
 };
 
 const rules = useRules();
@@ -63,7 +72,15 @@ const creatureTypeIcons: Record<string, string> = {
 				<v-combobox v-model="data.description.alignment" :items="alignments" label="Alignment" hide-details />
 			</v-col>
 			<v-col cols="6">
-				<CRInput v-model="data.description.cr" label="Challenge Rating" @update:model-value="updatePbAndXp" />
+				<CRInput v-model="data.description.cr" label="Challenge Rating" @update:model-value="updatePbAndXp">
+					<template #append-inner>
+						<v-icon-btn
+							v-tooltip="'Calculate challenge rating'" icon="mdi:calculator" aria-label="Calculate challenge rating" variant="flat" rounded
+							@mousedown.stop @click.stop="isCalculatorOpen = true"
+						/>
+					</template>
+				</CRInput>
+				<CRCalculator v-if="isCalculatorOpen" v-model="isCalculatorOpen" :data @apply="applyCr" />
 			</v-col>
 			<v-col cols="6">
 				<v-number-input v-model="data.core.proficiencyBonus" label="Proficiency Bonus" hide-details />

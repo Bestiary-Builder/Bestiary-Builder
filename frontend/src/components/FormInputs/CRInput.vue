@@ -51,5 +51,9 @@ const rules = [
 	<v-combobox
 		v-model="internalValue" :items="values" :item-title="formatValue" :rules="rules" type="number" :label
 		hide-details
-	/>
+	>
+		<template v-if="$slots['append-inner']" #append-inner>
+			<slot name="append-inner" />
+		</template>
+	</v-combobox>
 </template>

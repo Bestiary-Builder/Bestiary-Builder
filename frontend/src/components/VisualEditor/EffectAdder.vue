@@ -9,7 +9,8 @@ import { activation_type, defaultNodes, displayNames } from "./util";
 const props = defineProps<{ context: string[]; name?: string; depth?: number }>();
 const isOpen = ref(false);
 const $route = useRoute();
-const type = $route.params.type as keyof Features;
+// a creature feature can move to another type while its page is open
+const type = computed(() => $route.params.type as keyof Features);
 const computedContext = computed(() => {
 	// a button, attack, or root node defines the current context that the automation runs in.
 	// Thus, we consider the relevant context up to when we reach one of these three.
@@ -74,13 +75,13 @@ const addAndSelect = async (node: string) => {
 	if (!automation.value) {
 		const toAdd = defaultNodes[node];
 		if (Array.isArray(toAdd)) {
-			automation.value = { _v: 2, name: props.name || "New Attack", automation: [...JSON.parse(JSON.stringify(toAdd))], activation_type: activation_type[type] };
+			automation.value = { _v: 2, name: props.name || "New Attack", automation: [...JSON.parse(JSON.stringify(toAdd))], activation_type: activation_type[type.value] };
 			await nextTick();
 			currentEffect!.value = automation.value!;
 			currentContext!.value = ["root"];
 		}
 		else {
-			automation.value = { _v: 2, name: props.name || "New Attack", automation: [JSON.parse(JSON.stringify(defaultNodes[node]))], activation_type: activation_type[type] };
+			automation.value = { _v: 2, name: props.name || "New Attack", automation: [JSON.parse(JSON.stringify(defaultNodes[node]))], activation_type: activation_type[type.value] };
 		}
 		await nextTick();
 		currentEffect!.value = automation.value!;
