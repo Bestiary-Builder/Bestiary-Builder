@@ -187,6 +187,12 @@ export const damageFromText = (rawText: string, creatureName: string): Damage =>
 			continue;
 		if (/^ (?:for (?:every|each)|per)\b/i.test(rest) || /\bcritical\b/i.test(sentence) || /\bcritical\b/i.test(rest.split(",")[0]))
 			continue;
+		// only when the target chooses to try: "a failed attempt to escape the grapple deals 28 (8d6) piercing damage"
+		if (/\b(?:attempts?|tries|try|fails?) to escape\b|\bescape attempts?\b/i.test(sentence))
+			continue;
+		// a state that only a critical hit causes: "On a Critical Hit, the target is impaled. While Grappled, ..."
+		if (/^\s*while\b/i.test(sentence) && /\bcritical\b/i.test(text.slice(0, start - sentence.length)))
+			continue;
 
 		const amount = match[1] ? Number(match[1]) : averageDice(match[2] ?? match[3]) ?? 0;
 		// "takes 35 damage, or half as much on a successful DC 15 save"

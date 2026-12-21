@@ -37,6 +37,13 @@ describe("damage per round", () => {
 		})).toBe(10);
 	});
 
+	it("doesn't count damage that only happens after a critical hit or an escape attempt", () => {
+		const gore = feature("Gore", "*Melee Attack Roll:* +10, reach 10 ft. *Hit:* 21 (4d6 + 7) Piercing damage. On a Critical Hit, if the target is Large or smaller, it becomes impaled and has the Grappled condition (escape DC 15). While Grappled, the target has the Restrained condition, and a failed attempt to escape the Grapple deals 28 (8d6) Piercing damage to the target. The rhinotitan can have two creatures impaled at a time.");
+		const tentacle = feature("Tentacle", "Melee Weapon Attack: +6 to hit. Hit: 10 (2d6 + 3) bludgeoning damage, and the target is grappled (escape DC 14). Each time the target tries to escape, it takes 7 (2d6) acid damage.");
+		expect(damageOf(({ features }) => features.actions.push(gore))).toBe(21);
+		expect(damageOf(({ features }) => features.actions.push(tentacle))).toBe(10);
+	});
+
 	it("doesn't take a parried attack for an attack of its own", () => {
 		expect(damageOf(({ features }) => {
 			features.actions.push(club);
