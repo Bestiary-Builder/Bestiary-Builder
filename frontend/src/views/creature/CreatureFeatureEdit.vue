@@ -540,7 +540,7 @@ const nameFieldRef = useTemplateRef("name-field");
 							<v-menu :target="nameFieldRef?.$el" location="bottom" scrim>
 								<template #activator="{ props }">
 									<v-icon-btn
-										v-bind="props" icon="mdi:swap-horizontal" :loading="isMoving"
+										v-bind="props" icon="mdi:swap-vertical" :loading="isMoving"
 										title="Move to another type"
 									/>
 								</template>

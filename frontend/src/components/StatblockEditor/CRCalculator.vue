@@ -141,7 +141,7 @@ const apply = () => {
 						<v-btn value="2024" text="2024 rules" />
 					</v-btn-toggle>
 					<v-btn
-						v-if="result.inLair" class="lair" prepend-icon="mdi:castle" text="In lair" variant="outlined"
+						v-if="result.inLair" class="lair" prepend-icon="roentgen:cave" text="In lair" variant="outlined"
 						:color="inLair ? 'primary' : undefined" :active="inLair" :aria-pressed="inLair" @click="inLair = !inLair"
 					/>
 				</div>

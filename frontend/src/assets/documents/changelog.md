@@ -1,4 +1,19 @@
 [//]: # (Remember to update the constant in /src/utils/constants.ts whenever a new release is added)
+## v3.2.0
+_December 21, 2026_
+
+- Added a CR calculator, which you can find next to the Challenge Rating field when editing a creature.
+  - Takes into account the creature's defenses, attacks, features, spellcasting, legendary actions, lair, and automation.
+  - Supports both 2014 and 2024 creatures, and shows you how the CR was calculated.
+  - The result is an estimate, based on how your creature compares to the official SRD creatures.
+- Added the ability to move a creature's feature to a different type, e.g. from legendary action to lair action, directly from the feature's page.
+- Replaced the code editor used for automation, YAML, and descriptions with a faster one.
+  - The YAML editor now has autocomplete, line numbers, and indentation guides.
+  - Added autocomplete for damage types, and you can now press Tab to accept a suggestion.
+  - Displays a warning if you use variables or code without {} in a text field, with a button to fix it.
+- Improved load times across the entire site, especially on slower connections.
+- Fixed an issue where headers would sometimes overlap with the text above when exporting a creature to an image or PDF.
+
 ## v3.1.0
 _December 17, 2026_
 
