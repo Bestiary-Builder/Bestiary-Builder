@@ -163,11 +163,13 @@ export const readPlans = (rawText: string, context: PlanContext): Step[][] => {
 	const text = cleanText(rawText)
 		.replace(/\([^)]*\)/g, match => /level \d/i.test(match) ? match : " ")
 		.replace(/\bif [^,.]*, /gi, "")
+		// "It can't use its Fire Breath on the same turn"
+		.replace(/\b(?:can['’]t|can ?not|doesn['’]t|does not|won['’]t) (?:also )?(?:use|make|cast|take)\b[^.]*/gi, "")
 		.replace(/, each of which it can replace with/gi, ". It can replace one attack with")
 		.replace(/\b(\d+) ?[x×](?= )/gi, "$1")
 		.replace(/\d*d\d+/gi, dice => String(Math.floor(averageDice(dice)!)));
 	const sentences = text.split(".");
-	const isReplacement = (sentence: string) => /\b(?:replace|in place of|instead of)\b/i.test(sentence);
+	const isReplacement = (sentence: string) => /\b(?:replace|in place of|instead)\b/i.test(sentence);
 	const alternativePattern = new RegExp(`,? or (?=(?:it )?(?:makes?|uses?|casts?)\\b|${NUMBER} )|\\balternatively\\b|\\. (?=in \\w+(?: or \\w+)? form)`, "i");
 	const plans = sentences
 		.filter(sentence => !isReplacement(sentence))
@@ -181,7 +183,8 @@ export const readPlans = (rawText: string, context: PlanContext): Step[][] => {
 		const [, replaced = "", by = ""] = /\breplace (.*?) with (.*)/i.exec(sentence) ?? [];
 		const [, byBefore = "", replacedAfter = ""] = /(.*?)\b(?:in place of|instead of) (.*)/i.exec(sentence) ?? [];
 		const oldText = replaced || replacedAfter;
-		const newText = by || byBefore;
+		// "It can use its Fire Breath instead" doesn't say what it replaces
+		const newText = by || byBefore || (/\binstead\b/i.test(sentence) ? sentence : "");
 		const options = [...readNames(newText, context.named).mentioned, ...context.spellcasting.namedIn(newText)];
 		if (options.length === 0 && ANY_SPELL_RE.test(newText))
 			options.push(...context.spellcasting.options);
@@ -190,6 +193,13 @@ export const readPlans = (rawText: string, context: PlanContext): Step[][] => {
 
 		const amount = toNumber(new RegExp(`\\b${NUMBER}\\b`, "i").exec(oldText)?.[0] ?? "one");
 		const replaceable = readNames(oldText, context.named).mentioned;
+		const replacesAll = !oldText || (replaceable.length === 0 && (
+			/\ball\b|\battacking\b|\bmultiattack\b/i.test(oldText) || (/^\s*(?:both|these|those|them|its|the|making)\b/i.test(oldText) && !/\bone\b/i.test(oldText))
+		));
+		if (replacesAll) {
+			plans.push([{ options, count: 1 }]);
+			continue;
+		}
 		for (const plan of [...plans]) {
 			const target = plan.find(step => step.count >= amount && (replaceable.length === 0 || step.options.some(option => replaceable.includes(option))));
 			if (target)

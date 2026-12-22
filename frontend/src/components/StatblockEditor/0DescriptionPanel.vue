@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Statblock } from "~/shared";
-import { defineAsyncComponent, ref } from "vue";
+import type { Overrides } from "~/shared/src/challengeRating";
+import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from "vue";
 import { useRules } from "vuetify/labs/rules";
 import { alignments, creatureTypes, sizes } from "@/utils/constants";
 import { getXPbyCR, globalLimits } from "~/shared";
@@ -12,6 +13,11 @@ const { data } = defineProps<{ data: Statblock }>();
 
 const CRCalculator = defineAsyncComponent(async () => import("./CRCalculator.vue"));
 const isCalculatorOpen = ref(false);
+// kept here, so they're still there when the calculator is opened again
+const crOverrides = ref<Overrides>({});
+watch(() => data, () => crOverrides.value = {}); // another creature was imported
+const panel = useTemplateRef("panel");
+const editorElement = computed(() => panel.value?.closest<HTMLElement>(".editor-content"));
 
 const updatePbAndXp = () => {
 	data.core.proficiencyBonus = Math.max(2, Math.min(9, Math.floor((data.description.cr + 3) / 4)) + 1);
@@ -44,7 +50,7 @@ const creatureTypeIcons: Record<string, string> = {
 </script>
 
 <template>
-	<div>
+	<div ref="panel">
 		<v-row density="comfortable">
 			<v-col cols="6">
 				<v-text-field
@@ -80,7 +86,7 @@ const creatureTypeIcons: Record<string, string> = {
 						/>
 					</template>
 				</CRInput>
-				<CRCalculator v-if="isCalculatorOpen" v-model="isCalculatorOpen" :data @apply="applyCr" />
+				<CRCalculator v-if="isCalculatorOpen" v-model="isCalculatorOpen" v-model:overrides="crOverrides" :data :editor="editorElement" @apply="applyCr" />
 			</v-col>
 			<v-col cols="6">
 				<v-number-input v-model="data.core.proficiencyBonus" label="Proficiency Bonus" hide-details />

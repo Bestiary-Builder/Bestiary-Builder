@@ -12,16 +12,52 @@ export interface DamageSource {
 	damage: number;
 }
 
+export type FeatureKind = "action" | "bonus" | "reaction" | "legendary" | "trait" | "lair";
+
+/** A feature that deals damage by itself, or that should but whose damage couldn't be read */
+export interface Attack {
+	id: string;
+	kind: FeatureKind;
+	name: string;
+	/** damage of one use as it was read, so without the user's correction */
+	damage: number;
+}
+
+/** Something other than its action that adds to a creature's damage, which can be left out */
+export interface Extra {
+	id: string;
+	kind: Exclude<FeatureKind, "action">;
+	name: string;
+	damage: number;
+}
+
+export interface OffenseChoices {
+	/** what it does with its action in each round, by the name in `turnChoices`. The strongest one when it's missing. */
+	actions?: (string | null)[];
+	/** ids of the extras that don't count */
+	ignored?: string[];
+	/** the right damage of one use, by the id of the attack */
+	damages?: Record<string, number>;
+}
+
+/** The choice to not deal damage with an action */
+const NO_ACTION = "Nothing";
+
 export interface Offense {
 	/** average over three rounds */
 	damagePerRound: number;
-	rounds: { total: number; sources: DamageSource[] }[];
+	/** with what dealt the damage, and when: a legendary action can use the same attack as Multiattack */
+	rounds: { total: number; sources: (DamageSource & { kind: FeatureKind })[] }[];
 	attackBonus: number | null;
 	saveDc: number | null;
 	/** whether most of the damage comes from saving throws */
 	usesSaves: boolean;
 	hasRangedDamage: boolean;
 	notes: string[];
+	/** everything it can do with its action */
+	turnChoices: DamageSource[];
+	extras: Extra[];
+	attacks: Attack[];
 }
 
 const ROUNDS = 3;
@@ -93,13 +129,22 @@ const readTraits = (statblock: Statblock) => {
 		else if (/\b(?:starts?|ends?) (?:its|their|a) turn|\b(?:start|end) of each of|\btouches\b|\bmelee attack\b/i.test(text))
 			auras.push(option);
 	}
-	const strongestAura = bestOption(auras, new Map());
-	if (strongestAura)
-		everyRound.push(strongestAura);
-	return { everyRound, firstRound };
+	return { everyRound, firstRound, auras };
 };
 
-export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: boolean): Offense => {
+/** Changes the total, while keeping how much of it comes from attacks and saves */
+const withTotal = (damage: Damage, total: number): Damage => {
+	const current = totalDamage(damage);
+	if (current > 0) {
+		const factor = total / current;
+		return { ...damage, attack: damage.attack * factor, save: damage.save * factor, auto: damage.auto * factor };
+	}
+	return { ...damage, [damage.attackBonus !== null ? "attack" : damage.saveDc !== null ? "save" : "auto"]: total };
+};
+
+const nameOf = ({ name, count }: Used) => count > 1 ? `${count} × ${name}` : name;
+
+export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: boolean, choices: OffenseChoices = {}): Offense => {
 	const { core, abilities, description, misc } = original;
 	const notes = new Set<string>();
 	let pools: Pools = new Map();
@@ -118,7 +163,17 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 	for (const type of Object.keys(features) as (keyof Statblock["features"])[])
 		features[type] = fill(features[type]);
 
-	const readDamage = (feature: FeatureEntity): Damage => {
+	const attacks: Attack[] = [];
+	/** Lists something as an attack, and uses the user's damage if they corrected it */
+	const correct = (kind: FeatureKind, name: string, damage: Damage, isAttack = totalDamage(damage) > 0): Damage => {
+		const id = `${kind} ${name}`;
+		if (isAttack && !attacks.some(attack => attack.id === id))
+			attacks.push({ id, kind, name, damage: Math.round(totalDamage(damage)) });
+		const own = choices.damages?.[id];
+		return own === undefined ? damage : withTotal(damage, Math.max(0, own));
+	};
+
+	const readDamage = (feature: FeatureEntity, isCorrected: boolean): Damage => {
 		const text = cleanText(feature.description);
 		const fromText = damageFromList(text, description.name) ?? damageFromText(text, description.name);
 		const fromAutomation = damageFromAutomation(feature.automation, {
@@ -128,16 +183,18 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 			isArea: isArea(text),
 		});
 		const [textTotal, automationTotal] = [totalDamage(fromText), totalDamage(fromAutomation)];
-		if (textTotal + automationTotal === 0 && (/d\d+\)? [a-z ,]*\bdamage\b(?! roll)/i.test(text) || /\bhit:[^\d.]*\d[^.]* damage\b/i.test(text)))
-			notes.add(`${baseName(feature.name)}: its damage couldn't be read, so it isn't counted. Write it like "11 (2d6 + 4) slashing damage".`);
+		if (!isCorrected && textTotal + automationTotal === 0 && (/d\d+\)? [a-z ,]*\bdamage\b(?! roll)/i.test(text) || /\bhit:[^\d.]*\d[^.]* damage\b/i.test(text)))
+			notes.add(`${baseName(feature.name)}: its damage couldn't be read, so it isn't counted. Write it like "11 (2d6 + 4) slashing damage", or enter it under Adjust.`);
+		if (textTotal === 0 && isCorrected)
+			return { ...fromAutomation, attackBonus: fromAutomation.attackBonus ?? readAttackBonus(text), saveDc: fromAutomation.saveDc ?? readSaveDc(text) };
 		if (textTotal === 0)
 			return fromAutomation;
-		if (automationTotal > 0 && Math.abs(automationTotal - textTotal) > Math.max(3, textTotal * 0.25))
+		if (!isCorrected && automationTotal > 0 && Math.abs(automationTotal - textTotal) > Math.max(3, textTotal * 0.25))
 			notes.add(`${baseName(feature.name)}: the description deals about ${Math.round(textTotal)} damage, but its automation about ${Math.round(automationTotal)}. The description was used.`);
 		return { ...fromText, attackBonus: fromText.attackBonus ?? fromAutomation.attackBonus, saveDc: fromText.saveDc ?? fromAutomation.saveDc };
 	};
 
-	const toOption = (feature: FeatureEntity, kind: string): Option => {
+	const toOption = (feature: FeatureEntity, kind: FeatureKind): Option => {
 		const name = baseName(feature.name);
 		const uses = readUses(feature);
 		const pool = uses === undefined ? undefined : `${kind} ${name}`;
@@ -145,7 +202,8 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 			pools.set(pool, uses!);
 		if (/\brange \d+|\branged (?:weapon |spell )?attack/i.test(cleanText(feature.description)))
 			hasRangedDamage = true;
-		return { name, damage: readDamage(feature), pool };
+		const damage = readDamage(feature, choices.damages?.[`${kind} ${name}`] !== undefined);
+		return { name, damage: correct(kind, name, damage, totalDamage(damage) > 0 || /\bdamage\b/i.test(feature.description)), pool };
 	};
 
 	const actions = withoutSpecials(features.actions).map(feature => ({ feature, option: toOption(feature, "action") }));
@@ -180,13 +238,26 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 	if (features.actions.some(isMultiattack) && !multiattacks.some(plan => planDamage(usePlan(plan, pools)) > 0))
 		notes.add("Multiattack couldn't be read, so it counts one action a turn. Name the attacks as they are named in the other actions.");
 	const turnPlans = [...multiattacks, ...actions.flatMap(plansOf), ...spellcasting.options.map(option => once([option]))];
-	const bonusPlans = bonusActions.flatMap(plansOf);
-	const reactionPlans = reactions.flatMap(plansOf);
+
+	const extras: Extra[] = [];
+	/** Lists something as an extra, and tells whether it counts */
+	const countsExtra = (kind: Extra["kind"], name: string, damage: number) => {
+		const id = `${kind} ${name}`;
+		if (damage > 0 && !extras.some(extra => extra.id === id))
+			extras.push({ id, kind, name, damage: Math.round(damage) });
+		return !choices.ignored?.includes(id);
+	};
+	const countedPlans = (kind: Extra["kind"], list: typeof bonusActions) => list.flatMap((entry) => {
+		const plans = plansOf(entry);
+		return countsExtra(kind, entry.option.name, planDamage(bestPlan(plans, pools))) ? plans : [];
+	});
+	const bonusPlans = countedPlans("bonus", bonusActions);
+	const reactionPlans = countedPlans("reaction", reactions);
 
 	const legendaryActions = withoutSpecials(features.legendary).map((feature) => {
 		const text = `${feature.name} ${cleanText(feature.description)}`;
 		return {
-			plans: plansOf({ feature, option: toOption(feature, "legendary") }),
+			plans: countedPlans("legendary", [{ feature, option: toOption(feature, "legendary") }]),
 			cost: Math.max(1, Number((/\bcosts (\d+) actions?/i.exec(text) ?? /\((\d+) actions?\)/i.exec(feature.name))?.[1] ?? 1)),
 			isOncePerRound: /can't take this action again until/i.test(text),
 		};
@@ -214,34 +285,52 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 		return best[legendaryBudget].used;
 	};
 
-	const { everyRound, firstRound } = readTraits({ ...original, features });
+	const countsOption = (kind: Extra["kind"]) => ({ name, damage }: Option) => countsExtra(kind, name, totalDamage(damage));
+	const traitOptions = readTraits({ ...original, features });
+	const countedTraits = (options: Option[]) => options
+		.map(option => ({ ...option, damage: correct("trait", option.name, option.damage) }))
+		.filter(countsOption("trait"));
+	const everyRound = countedTraits(traitOptions.everyRound);
+	const firstRound = countedTraits(traitOptions.firstRound);
+	const strongestAura = bestOption(countedTraits(traitOptions.auras), new Map());
+	if (strongestAura)
+		everyRound.push(strongestAura);
 	const lairActions = inLair
-		? withoutSpecials(features.lair).map(feature => toOption(feature, "lair")).sort((a, b) => totalDamage(b.damage) - totalDamage(a.damage))
+		? withoutSpecials(features.lair).map(feature => toOption(feature, "lair")).filter(countsOption("lair")).sort((a, b) => totalDamage(b.damage) - totalDamage(a.damage))
 		: [];
+
+	// the ways to spend an action, where the strongest one counts when several look the same
+	const turnChoices = new Map<string, Used[]>();
+	for (const used of turnPlans.map(plan => usePlan(plan, pools)).sort((a, b) => planDamage(b) - planDamage(a))) {
+		const name = used.filter(({ damage }) => totalDamage(damage) > 0).map(nameOf).join(", ");
+		if (name && !turnChoices.has(name))
+			turnChoices.set(name, used);
+	}
+	turnChoices.set(NO_ACTION, []);
 
 	const allUsed: Used[] = [];
 	const rounds = Array.from({ length: ROUNDS }, (_, round) => {
-		const used: Used[] = [];
-		const use = (chosen: Used[]) => {
+		const used: (Used & { kind: FeatureKind })[] = [];
+		const use = (kind: FeatureKind, chosen: Used[]) => {
 			pools = spend(chosen, pools);
-			used.push(...chosen);
+			used.push(...chosen.map(option => ({ ...option, kind })));
 		};
-		use(bestPlan(turnPlans, pools));
-		use(bestPlan(bonusPlans, pools));
-		use(bestPlan(reactionPlans, pools));
-		use(useLegendaryActions());
-		const traits = [...everyRound, ...(round === 0 ? firstRound : [])];
+		// a chosen action is used even when it has no uses left
+		use("action", turnChoices.get(choices.actions?.[round] ?? "") ?? bestPlan(turnPlans, pools));
+		use("bonus", bestPlan(bonusPlans, pools));
+		use("reaction", bestPlan(reactionPlans, pools));
+		use("legendary", useLegendaryActions());
+		use("trait", [...everyRound, ...(round === 0 ? firstRound : [])].map(option => ({ ...option, count: 1 })));
 		// the same lair action can't be used two rounds in a row
 		const lairAction = lairActions[round % 2];
 		if (lairAction)
-			traits.push({ ...lairAction, name: `${lairAction.name} (lair)` });
-		used.push(...traits.map(option => ({ ...option, count: 1 })));
+			use("lair", [{ ...lairAction, count: 1 }]);
 		allUsed.push(...used);
 		return {
 			total: planDamage(used),
 			sources: used
 				.filter(({ damage }) => totalDamage(damage) > 0)
-				.map(({ name, damage, count }) => ({ name: count > 1 ? `${count} × ${name}` : name, damage: Math.round(totalDamage(damage) * count) })),
+				.map(source => ({ kind: source.kind, name: nameOf(source), damage: Math.round(totalDamage(source.damage) * source.count) })),
 		};
 	});
 
@@ -252,7 +341,7 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 		const average = known.reduce((sum, { damage, count }) => sum + damage[kind] * count * damage[key]!, 0) / total;
 		return { total, average: total > 0 ? Math.round(average) : null };
 	};
-	const attacks = averageOf("attack", "attackBonus");
+	const attackRolls = averageOf("attack", "attackBonus");
 	const saves = averageOf("save", "saveDc");
 
 	for (const feature of withoutSpecials([...features.actions, ...features.bonus, ...features.legendary])) {
@@ -263,10 +352,13 @@ export const calculateOffense = (original: Statblock, ruleset: Ruleset, inLair: 
 	return {
 		damagePerRound: rounds.reduce((sum, { total }) => sum + total, 0) / ROUNDS,
 		rounds,
-		attackBonus: attacks.average,
+		attackBonus: attackRolls.average,
 		saveDc: saves.average,
-		usesSaves: saves.total > attacks.total,
+		usesSaves: saves.total > attackRolls.total,
 		hasRangedDamage,
 		notes: [...notes],
+		turnChoices: [...turnChoices].map(([name, used]) => ({ name, damage: Math.round(planDamage(used)) })),
+		extras,
+		attacks,
 	};
 };

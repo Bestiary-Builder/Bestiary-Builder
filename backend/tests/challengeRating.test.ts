@@ -1,9 +1,10 @@
 import type { FeatureEntity, Statblock } from "~/shared";
+import type { Overrides } from "~/shared/src/challengeRating";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defaultStatblock } from "~/shared";
-import { calculateChallengeRating, detectRuleset } from "~/shared/src/challengeRating";
+import { calculateChallengeRating } from "~/shared/src/challengeRating";
 
 const feature = (name: string, description: string, automation: FeatureEntity["automation"] = null): FeatureEntity => ({ name, description, automation });
 
@@ -64,6 +65,45 @@ describe("damage per round", () => {
 			abilities.stats.str = 18;
 			features.actions.push(feature("Slam", "It slams.", automation));
 		})).toBe(12);
+	});
+
+	it.each([
+		"The dragon makes one bite attack and two claw attacks, or uses its Fire Breath.",
+		"The dragon makes three attacks: one with its bite and two with its claws. It can use its Fire Breath instead.",
+		"The dragon makes three attacks: one with its bite and two with its claws. Instead, it can use its Fire Breath.",
+		"The dragon makes one bite attack and two claw attacks. It can use Fire Breath in place of all attacks.",
+		"The dragon makes one bite attack and two claw attacks. If available, it can use Fire Breath instead of these attacks.",
+		"The dragon makes one bite attack and two claw attacks. It can replace all three attacks with Fire Breath.",
+		"The dragon makes one bite attack and two claw attacks. It can't use its Fire Breath on the same turn.",
+	])("doesn't use a breath weapon together with the attacks it replaces: %s", (multiattack) => {
+		const { rounds } = calculateChallengeRating(createCreature(({ features }) => features.actions.push(
+			feature("Multiattack", multiattack),
+			feature("Bite", "Melee Weapon Attack: +14 to hit. Hit: 19 (2d10 + 8) piercing damage."),
+			feature("Claw", "Melee Weapon Attack: +14 to hit. Hit: 15 (2d6 + 8) slashing damage."),
+			feature("Fire Breath (Recharge 5-6)", "Each creature in a 60-foot cone must make a DC 21 Dexterity saving throw, taking 63 (18d6) fire damage on a failed save.")
+		)), "2014").offensive;
+		expect(rounds.map(({ sources }) => sources.map(({ name }) => name))).toEqual([["Fire Breath"], ["Bite", "2 × Claw"], ["Bite", "2 × Claw"]]);
+	});
+
+	it("only replaces the attacks that are mentioned", () => {
+		const replaceOne = (text: string) => calculateChallengeRating(createCreature(({ features }) => features.actions.push(feature("Multiattack", `The ogre makes three club attacks. ${text}`), club, feature("Kick", "Melee Weapon Attack: +5 to hit. Hit: 25 bludgeoning damage."))), "2014").offensive.rounds[0].total;
+		expect(replaceOne("It can replace one attack with a kick attack.")).toBe(45);
+		expect(replaceOne("It can make one kick attack instead of one of these attacks.")).toBe(45);
+		expect(replaceOne("It can make one kick attack in place of two club attacks.")).toBe(35);
+	});
+
+	it("tells the attacks of legendary actions apart from the ones on its turn", () => {
+		const { rounds } = calculateChallengeRating(createCreature(({ features }) => {
+			features.actions.push(
+				feature("Multiattack", "The dragon makes three Rend attacks."),
+				feature("Rend", "*Melee Attack Roll:* +14, reach 10 ft. *Hit:* 13 (1d10 + 8) Slashing damage."),
+				feature("Fire Breath (Recharge 5-6)", "*Dexterity Saving Throw:* DC 21, each creature in a 60-foot Cone. *Failure:* 59 (17d6) Fire damage. *Success:* Half damage.")
+			);
+			features.legendary.push(feature("Pounce", "The dragon moves up to half its Speed, and it makes one Rend attack."));
+		}), "2024").offensive;
+		const legendary = Array.from({ length: 3 }, () => ({ kind: "legendary", name: "Rend", damage: 13 }));
+		expect(rounds[0].sources).toEqual([{ kind: "action", name: "Fire Breath", damage: 118 }, ...legendary]);
+		expect(rounds[1].sources).toEqual([{ kind: "action", name: "3 × Rend", damage: 39 }, ...legendary]);
 	});
 
 	it("doesn't cast a damaging spell when another one is named", () => {
@@ -166,10 +206,67 @@ describe("challenge rating", () => {
 			features.actions.push(feature("Slam", `+${attackBonus} to hit. Hit: ${damage} bludgeoning damage.`));
 		}), "2014").dmgCr).toBe(cr);
 	});
+});
 
-	it("recognizes the ruleset by its wording", () => {
-		expect(detectRuleset(defaultStatblock)).toBeNull();
-		expect(detectRuleset(createCreature(({ features }) => features.actions.push(club)))).toBe("2014");
-		expect(detectRuleset(createCreature(({ features }) => features.actions.push(feature("Rend", "*Melee Attack Roll:* +7, reach 10 ft. *Hit:* 11 (2d6 + 4) Slashing damage."))))).toBe("2024");
+describe("overrides", () => {
+	const bite = feature("Bite", "Melee Weapon Attack: +5 to hit. Hit: 6 (1d6 + 3) piercing damage.");
+	const breath = feature("Fire Breath (Recharge 5-6)", "Each creature in a 30-foot cone must make a DC 13 Dexterity saving throw, taking 25 (7d6) fire damage on a failed save.");
+	const creature = createCreature(({ features }) => {
+		features.actions.push(feature("Multiattack", "The ogre makes one bite attack and two club attacks."), club, bite, breath);
+		features.bonus.push(feature("Kick", "Melee Weapon Attack: +5 to hit. Hit: 4 (1d4 + 2) bludgeoning damage."));
+		features.features.push(feature("Fire Aura", "A creature that starts its turn within 5 feet takes 5 (1d10) fire damage."), feature("Cold Aura", "A creature that starts its turn within 5 feet takes 3 (1d6) cold damage."));
+	});
+	const totals = (overrides: Overrides) => calculateChallengeRating(creature, "2014", overrides).offensive.rounds.map(({ total }) => Math.round(total));
+	const unchanged = calculateChallengeRating(creature, "2014");
+
+	it("lists what can be chosen, whatever is chosen already", () => {
+		const { turnChoices, extras } = unchanged.offensive;
+		expect(turnChoices.map(({ name, damage }) => [name, damage])).toEqual([["Fire Breath", 50], ["Bite, 2 × Club", 26], ["Club", 10], ["Bite", 6], ["Nothing", 0]]);
+		expect(extras.map(({ id }) => id)).toEqual(["bonus Kick", "trait Fire Aura", "trait Cold Aura"]);
+		expect(calculateChallengeRating(creature, "2014", { ignored: extras.map(({ id }) => id), actions: ["Bite"] }).offensive).toMatchObject({ turnChoices, extras });
+	});
+
+	it("uses the chosen actions, also beyond their uses", () => {
+		expect(totals({})).toEqual([59, 35, 35]);
+		expect(totals({ actions: ["Club", null, "Nothing"] })).toEqual([19, 59, 9]);
+		expect(totals({ actions: ["Fire Breath", "Fire Breath", "Fire Breath"] })).toEqual([59, 59, 59]);
+		expect(totals({ actions: ["No longer exists"] })).toEqual(totals({}));
+	});
+
+	it("leaves out ignored extras, and then uses the next strongest aura", () => {
+		expect(totals({ ignored: ["bonus Kick"] })).toEqual([55, 31, 31]);
+		expect(totals({ ignored: ["trait Fire Aura"] })).toEqual([57, 33, 33]);
+	});
+
+	it("lists the attacks, also the ones it couldn't read", () => {
+		const { attacks } = calculateChallengeRating(createCreature(({ features }) => {
+			features.actions.push(club, feature("Drain", "The target takes necrotic damage equal to half its hit points."), feature("Teleport", "The mage teleports up to 30 feet."));
+		}), "2014").offensive;
+		expect(attacks).toEqual([{ id: "action Club", kind: "action", name: "Club", damage: 10 }, { id: "action Drain", kind: "action", name: "Drain", damage: 0 }]);
+	});
+
+	it("corrects the damage of an attack everywhere it's used", () => {
+		expect(totals({ damages: { "action Club": 20 } })).toEqual([59, 55, 55]);
+		expect(totals({ damages: { "action Fire Breath": 10, "bonus Kick": 0 } })).toEqual([31, 31, 31]);
+		expect(totals({ damages: { "trait Cold Aura": 8 } })).toEqual([62, 38, 38]);
+		const { offensive } = calculateChallengeRating(creature, "2014", { damages: { "action Club": 20 } });
+		expect(offensive.attacks).toEqual(unchanged.offensive.attacks);
+		expect(offensive.attackBonus).toBe(5);
+	});
+
+	it("counts an unreadable attack once its damage is entered, without a warning", () => {
+		const unreadable = createCreature(({ features }) => features.actions.push(feature("Slam", "Melee Weapon Attack: +6 to hit. Hit: 2d6 + (strength) bludgeoning damage.")));
+		expect(calculateChallengeRating(unreadable, "2014").notes).toHaveLength(1);
+		const { offensive, notes } = calculateChallengeRating(unreadable, "2014", { damages: { "action Slam": 11 } });
+		expect(notes).toEqual([]);
+		expect(offensive).toMatchObject({ damagePerRound: 11, attackBonus: 6 });
+	});
+
+	it("uses the user's own effective HP and damage", () => {
+		const { defensive, offensive } = calculateChallengeRating(creature, "2014", { effectiveHp: 243, damagePerRound: 86 });
+		expect(defensive).toMatchObject({ effectiveHp: 243, hpCr: 14, hp: unchanged.defensive.hp });
+		expect(offensive).toMatchObject({ damagePerRound: 86, damageCr: 14, attackBonus: 5 });
+		expect(calculateChallengeRating(creature, "2014", { effectiveHp: null, damagePerRound: null })).toEqual(unchanged);
+		expect(calculateChallengeRating(creature, "2014", { damagePerRound: 0 }).offensive.damagePerRound).toBe(0);
 	});
 });

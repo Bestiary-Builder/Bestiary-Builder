@@ -1,12 +1,18 @@
 import type { Statblock } from "../statblock";
 import type { Adjustment, Defense } from "./defense";
-import type { Offense } from "./offense";
+import type { Attack, Extra, FeatureKind, Offense, OffenseChoices } from "./offense";
 import type { Benchmark, BenchmarkSource, Ruleset } from "./tables";
 import { calculateDefense } from "./defense";
 import { calculateOffense } from "./offense";
 import { CR_VALUES, getBenchmarks, HIGHEST_CALIBRATED_CR, nearestCr } from "./tables";
 
-export type { Adjustment, Ruleset };
+export type { Adjustment, Attack, Extra, FeatureKind, Ruleset };
+
+/** What the user decided themselves instead of leaving it to the calculation */
+export interface Overrides extends OffenseChoices {
+	effectiveHp?: number | null;
+	damagePerRound?: number | null;
+}
 
 export interface ChallengeRating {
 	cr: number;
@@ -44,13 +50,17 @@ const indexFor = (benchmarks: Benchmark[], key: "maxHp" | "maxDamage", value: nu
 /** Moves a CR one step for every two points a creature is above or below what's expected */
 const shift = (index: number, difference: number) => Math.min(CR_VALUES.length - 1, Math.max(0, index + Math.trunc(difference / 2)));
 
-const calculate = (statblock: Statblock, ruleset: Ruleset, inLair: boolean, source: BenchmarkSource, { notes, ...offense }: Offense): Omit<ChallengeRating, "dmgCr"> => {
+const calculate = (statblock: Statblock, ruleset: Ruleset, inLair: boolean, source: BenchmarkSource, { notes, ...offense }: Offense, ownHp?: number | null): Omit<ChallengeRating, "dmgCr"> => {
 	const benchmarks = getBenchmarks(ruleset, source);
 	const damageIndex = indexFor(benchmarks, "maxDamage", offense.damagePerRound);
 	const expectedAccuracy = offense.usesSaves ? benchmarks[damageIndex].saveDc : benchmarks[damageIndex].attackBonus;
 
 	const rate = (expectedCr: number): Omit<ChallengeRating, "dmgCr"> => {
 		const defense = calculateDefense(statblock, ruleset, expectedCr, offense.hasRangedDamage, inLair);
+		if (typeof ownHp === "number") {
+			defense.effectiveHp = Math.max(1, ownHp);
+			defense.adjustments = defense.adjustments.map(({ hp: _, ...adjustment }) => adjustment);
+		}
 		const hpIndex = indexFor(benchmarks, "maxHp", defense.effectiveHp);
 		const expectedAc = benchmarks[hpIndex].ac;
 		const defensiveCr = CR_VALUES[shift(hpIndex, defense.effectiveAc - expectedAc)];
@@ -82,28 +92,20 @@ const calculate = (statblock: Statblock, ruleset: Ruleset, inLair: boolean, sour
 	return [...results.values()].slice(start + 1).reduce((lowest, other) => other.cr < lowest.cr ? other : lowest, result);
 };
 
-/** Recognizes the ruleset a creature was written for by its wording. Null when nothing gives it away. */
-export const detectRuleset = ({ features }: Statblock): Ruleset | null => {
-	const text = Object.values(features).flat().map(({ description }) => description).join("\n");
-	const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
-	const difference = count(/\battack roll:|\bsaving throw\*?:|\bfailure:/gi) - count(/\bto hit\b|\bon a failed save\b|\bmust (?:make|succeed on) a DC\b/gi);
-	if (difference === 0)
-		return null;
-	return difference > 0 ? "2024" : "2014";
-};
-
 /**
  * Estimates a creature's CR with the method in chapter 9 of the Dungeon Master's Guide (2014), compared against the official
  * creatures of the ruleset. The 2024 rules don't publish a method, so those use the same one with their own creatures.
+ * The overrides replace parts of it with what the user entered or chose.
  */
-export const calculateChallengeRating = (statblock: Statblock, ruleset: Ruleset): ChallengeRatingResult => {
+export const calculateChallengeRating = (statblock: Statblock, ruleset: Ruleset, { effectiveHp, damagePerRound, ...choices }: Overrides = {}): ChallengeRatingResult => {
 	const { features } = statblock;
 	const isStrongerInLair = features.lair.length > 0 || [...features.features, ...features.legendary].some(({ name }) => /\bin lair\b/i.test(name));
 	const calculateBoth = (inLair: boolean): ChallengeRating => {
-		const offense = calculateOffense(statblock, ruleset, inLair);
+		const offense = calculateOffense(statblock, ruleset, inLair, choices);
+		offense.damagePerRound = Math.max(0, damagePerRound ?? offense.damagePerRound);
 		return {
-			...calculate(statblock, ruleset, inLair, "srd", offense),
-			dmgCr: ruleset === "2014" ? calculate(statblock, ruleset, inLair, "dmg", offense).cr : null,
+			...calculate(statblock, ruleset, inLair, "srd", offense, effectiveHp),
+			dmgCr: ruleset === "2014" ? calculate(statblock, ruleset, inLair, "dmg", offense, effectiveHp).cr : null,
 		};
 	};
 	const result = calculateBoth(false);
