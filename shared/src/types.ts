@@ -18,6 +18,8 @@ export type UserAutomationCollectionBookmark = Prisma.UserAutomationCollectionBo
 
 export type CreatureWithStats = Omit<Creature, "stats"> & { stats: Statblock };
 export interface CreatureMetaData { id: Id; index: number; name: string; tag: string; race: string; size: string; alignment: string | null; cr: number; environment: string; faction: string };
+/** A creature found by searching across bestiaries, together with the bestiary it is in. */
+export type CreatureSearchResult = Pick<CreatureMetaData, "id" | "name" | "race" | "size" | "cr"> & { bestiaryId: Id; bestiaryName: string };
 export type BestiaryExtended = Bestiary & { editors: { userId: Id }[] };
 export type BestiaryFull = BestiaryExtended & { creatures: CreatureMetaData[] };
 export type BestiaryWithCount = Bestiary & { creatureCount: number };

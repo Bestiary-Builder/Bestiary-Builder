@@ -3,7 +3,7 @@ import type { Statblock, User } from "~/shared";
 import type { Bestiary, BestiaryCreateInput, BestiaryStatus, CreatureCreateManyInput } from "~/shared/src/prisma-types";
 import { checkBadwords } from "@/utilities/badwords";
 import { app, checkBestiaryLimits, checkCreatureAmountLimit, checkImageUrl, limits } from "@/utilities/constants";
-import { addBestiaryEditor, addBookmark, createBestiary, createCreatures, deleteBestiary, getBestiariesByOwner, getBestiariesByUser, getBestiary, getBestiaryCreatureCount, getBestiaryCreatureIds, getBestiaryFull, getOwnedBestiaryIds, getPublicBestiariesByOwner, incrementBestiaryViewCount, isBestiaryBookmarked, removeBestiaryEditor, removeBookmark, updateBestiary, updateBestiaryCreatureIndexes, updateUserBestiaryIndexes } from "@/utilities/database";
+import { addBestiaryEditor, addBookmark, createBestiary, createCreatures, deleteBestiary, getBestiariesByOwner, getBestiariesByUser, getBestiary, getBestiaryCreatureCount, getBestiaryCreatureIds, getBestiaryFull, getOwnedBestiaryIds, getPublicBestiariesByOwner, incrementBestiaryViewCount, isBestiaryBookmarked, removeBestiaryEditor, removeBookmark, searchCreaturesByUser, updateBestiary, updateBestiaryCreatureIndexes, updateUserBestiaryIndexes } from "@/utilities/database";
 import { log } from "@/utilities/logger";
 import { bestiaryTags, validateStatblock } from "~/shared";
 
@@ -80,6 +80,22 @@ app.get("/api/my-bestiaries", requireUser, async (req, res) => {
 		delete b.orderedBy;
 		return b;
 	}));
+});
+// Search creatures in all bestiaries of the current user
+const creatureSearchLimit = 100;
+app.get("/api/my-bestiaries/creatures", requireUser, async (req, res) => {
+	const user = req.user!;
+	const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+	if (!search)
+		return res.status(400).json({ error: "No search text provided." });
+	if (search.length > limits.nameLength)
+		return res.status(400).json({ error: `Search text exceeds the character limit of ${limits.nameLength} characters.` });
+
+	// Request one extra to know whether there are more results than shown
+	const creatures = await searchCreaturesByUser(user.id, search, creatureSearchLimit + 1);
+	if (!creatures)
+		return res.status(500).json({ error: "Failed to search creatures." });
+	return res.json({ results: creatures.slice(0, creatureSearchLimit), hasMore: creatures.length > creatureSearchLimit });
 });
 app.get("/api/user/:userid/bestiaries", possibleUser, async (req, res) => {
 	let allBestiaries = [];

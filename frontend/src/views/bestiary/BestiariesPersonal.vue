@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { BestiaryExtended } from "~/shared";
-import { onMounted, reactive, ref, toValue } from "vue";
+import { computed, onMounted, reactive, ref, toValue } from "vue";
 import { VueDraggable } from "vue-draggable-plus";
 import { useRules } from "vuetify/labs/rules";
+import CreatureSearchResults from "@/components/Bestiary/CreatureSearchResults.vue";
 import CollectionTile from "@/components/Collections/CollectionTile.vue";
 import { getUmami } from "@/utils/app/analytics";
 import { useToast } from "@/utils/app/toast";
@@ -90,6 +91,9 @@ const saveOrder = async () => {
 };
 
 const newBestiaryIsOpen = ref(false);
+
+const creatureSearch = ref("");
+const isSearching = computed(() => creatureSearch.value.trim() !== "");
 </script>
 
 <template>
@@ -102,6 +106,25 @@ const newBestiaryIsOpen = ref(false);
 			}
 		]"
 	>
+		<DropdownMenu v-if="bestiaries.length > 0">
+			<template #activator="{ props }">
+				<v-icon-btn
+					v-tooltip="'Search creatures'" icon="mdi:magnify" v-bind="props" text="Search creatures"
+					size="24"
+				/>
+			</template>
+			<v-card width="500" max-width="100%" title="Search creatures" subtitle="In all your bestiaries">
+				<v-card-text>
+					<v-text-field
+						v-model="creatureSearch" label="Creature name" prepend-inner-icon="mdi:magnify" clearable
+						autofocus hide-details :maxlength="globalLimits.nameLength" @click:clear="creatureSearch = ''"
+					/>
+					<div v-if="isSearching" class="search-results mt-4">
+						<CreatureSearchResults :search="creatureSearch.trim()" :bestiaries />
+					</div>
+				</v-card-text>
+			</v-card>
+		</DropdownMenu>
 		<v-icon-btn
 			v-tooltip="'Create new bestiary'" icon="mdi:plus" label="Create new bestiary" inverted size="24"
 			@click="newBestiaryIsOpen = true"
@@ -180,3 +203,10 @@ const newBestiaryIsOpen = ref(false);
 		</v-card>
 	</v-dialog>
 </template>
+
+<style scoped>
+.search-results {
+	max-height: 50vh;
+	overflow-y: auto;
+}
+</style>

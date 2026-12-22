@@ -1,4 +1,4 @@
-import type { Id } from "~/shared";
+import type { CreatureSearchResult, Id } from "~/shared";
 import type { Creature, CreatureCreateInput, CreatureCreateManyInput, Prisma } from "~/shared/src/prisma-types";
 import { limits } from "@/utilities/constants";
 import { log } from "@/utilities/logger";
@@ -102,6 +102,34 @@ export async function getCreaturesByBestiary(bestiaryId: Id) {
 		return await getPrismaClient().creature.findMany({ where: { bestiaryId }, orderBy: { index: "asc" } });
 	}, []);
 }
+
+/** Search by name through all creatures in the bestiaries that the user owns or edits. Returns null if the search failed. */
+export const searchCreaturesByUser = async (userId: Id, search: string, limit: number) => {
+	return await withDatabaseFallback(async () => {
+		log.log("database", `Searching creatures of the user with the id ${userId}.`);
+		// Only the shown fields are read, as statblocks can be large. Wildcards in the search are matched literally.
+		const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+		return await getPrismaClient().$queryRaw<CreatureSearchResult[]>`
+			SELECT
+				c."id",
+				c."stats"->'description'->>'name' AS "name",
+				c."stats"->'description'->'cr' AS "cr",
+				c."stats"->'core'->>'race' AS "race",
+				c."stats"->'core'->>'size' AS "size",
+				b."id" AS "bestiaryId",
+				b."name" AS "bestiaryName"
+			FROM "Creatures" c
+			JOIN "Bestiaries" b ON b."id" = c."bestiary"
+			WHERE (
+				b."owner" = ${userId}
+				OR EXISTS (SELECT 1 FROM "BestiaryEditors" e WHERE e."bestiaryId" = b."id" AND e."userId" = ${userId})
+			)
+			AND c."stats"->'description'->>'name' ILIKE ${pattern}
+			ORDER BY LOWER(c."stats"->'description'->>'name'), c."id"
+			LIMIT ${limit}
+		`;
+	}, null);
+};
 
 export async function getCreaturesByIds(ids: Id[]) {
 	return await withDatabaseFallback(async () => {
