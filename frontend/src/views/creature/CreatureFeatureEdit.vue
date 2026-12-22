@@ -308,7 +308,16 @@ watch(toNavigateTo, async () => {
 		await $router.push(`/creature/edit/${rawInfo.value?.id}/${toNavigateTo.value[0]}/${toNavigateTo.value[1]}`);
 	else
 		addToast("Could not open other action because this did not save correctly.", { color: "error" });
-	$router.go(0);
+	toNavigateTo.value = null;
+});
+
+watch(() => [$route.params.type, $route.params.aid], ([newType, newAid]) => {
+	if (!data.value || !newType || (newType === type.value && Number(newAid) === aid.value))
+		return;
+	type.value = newType as keyof Features;
+	aid.value = Number(newAid);
+	setTitle();
+	trackVisit($route.path, data.value.description.name);
 });
 
 const CREATE_NEW = "__create_new__";
@@ -665,7 +674,7 @@ const nameFieldRef = useTemplateRef("name-field");
 			</v-row>
 		</v-sheet>
 		<EditAutomation
-			ref="EditAutomationRef" v-model="data.features[type][aid].automation"
+			ref="EditAutomationRef" :key="`${type}-${aid}`" v-model="data.features[type][aid].automation"
 			v-model:is-visual-editor="isVisualEditor" :name="data.features[type][aid].name" :no-list-attack="false"
 		/>
 	</div>
